@@ -6,6 +6,8 @@
  */
 
 require __DIR__ . '/autopay-config.php';
+require_once __DIR__ . '/voucher-lib.php';
+require_once __DIR__ . '/guest-mail.php';
 
 header('Content-Type: application/xml; charset=utf-8');
 
@@ -78,7 +80,21 @@ foreach ($parsed['transactions'] as $tx) {
         $order['status']      = 'paid';
         $order['paidAt']      = date('Y-m-d H:i:s');
         $order['autopayData'] = $tx;
+        if (($order['type'] ?? '') === 'voucher') {
+            $order['validUntil'] = voucher_valid_until($order['paidAt']);
+        }
         save_order($orderId, $order);
+
+        // Bon prezentowy: kod i link do druku ida do kupujacego dopiero teraz, po zaksiegowaniu.
+        if (($order['type'] ?? '') === 'voucher') {
+            $sent = guest_send(
+                $order,
+                voucher_mail_subject($order),
+                guest_mail_shell('Twój bon prezentowy', voucher_mail_inner($order, WILLA_SITE, WILLA_CONTACT_PHONE, WILLA_CONTACT_EMAIL))
+            );
+            $order['voucherMailSent'] = $sent ? date('Y-m-d H:i:s') : 'blad';
+            save_order($orderId, $order);
+        }
 
         $webhookUrl = ($order['type'] ?? '') === 'booking' ? N8N_BOOKING_WEBHOOK : N8N_SHOP_WEBHOOK;
         send_webhook($webhookUrl, array_merge($order, ['payment_method' => 'autopay', 'source' => 'autopay_itn']));
@@ -124,7 +140,7 @@ function autopay_admin_paid_email(array $o): void
         $kwota = (int) ($o['kwota'] ?? 0);
     } else {
         $who   = $o['name'] ?? '';
-        $title = 'Opłacone zamówienie (sklep) - ' . $who;
+        $title = (($o['type'] ?? '') === 'voucher' ? 'Opłacony bon prezentowy - ' : 'Opłacone zamówienie (sklep) - ') . $who;
         $items = '';
         foreach (($o['items'] ?? []) as $it) {
             $items .= $e($it['name'] ?? '') . ' x' . ((int) ($it['qty'] ?? 1)) . '<br>';

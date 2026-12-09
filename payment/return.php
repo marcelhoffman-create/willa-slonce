@@ -32,7 +32,7 @@
 require __DIR__ . '/p24-config.php';
 
 $type      = $_GET['type']    ?? '';
-$sessionId = $_GET['session'] ?? '';
+$sessionId = $_GET['session'] ?? ($_GET['OrderID'] ?? '');
 $status    = $_GET['status']  ?? '';  // P24 moze dolaczyc status
 
 // Zaladuj zamowienie
@@ -42,7 +42,26 @@ $order = $sessionId ? load_order($sessionId) : null;
 $isPaid    = $order && ($order['status'] ?? '') === 'paid';
 $isPending = $order && ($order['status'] ?? '') === 'pending';
 
-if ($type === 'booking') {
+if ($order && ($order['type'] ?? '') === 'voucher') {
+    $type = 'voucher';
+}
+
+if ($type === 'voucher') {
+    $backUrl   = '../index.html';
+    $title     = $isPaid ? 'Bon opłacony!' : 'Dziękujemy!';
+    $msg       = $isPaid
+        ? 'Bon prezentowy wysłaliśmy na Twój adres e-mail: kod i link do wersji do druku. Jeśli nie widzisz maila, sprawdź folder spam.'
+        : 'Czekamy na potwierdzenie płatności, zwykle kilka minut. Bon przyjdzie na Twój adres e-mail zaraz po zaksięgowaniu.';
+    $iconColor = $isPaid ? 'ok' : 'wait';
+    $iconPath  = $isPaid
+        ? '<polyline points="20 6 9 17 4 12"/>'
+        : '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>';
+    $iconStroke = $isPaid ? '#2e7d32' : '#f57c00';
+    if ($order) {
+        $name  = $order['name'] ?? '';
+        $kwota = ($order['total'] ?? 0) . ' zł';
+    }
+} elseif ($type === 'booking') {
     $backUrl   = '../rezerwacje.html';
     $shopLabel = 'rezerwację';
     $title     = $isPaid ? 'Płatność zatwierdzona!' : 'Dziękujemy!';
@@ -108,7 +127,7 @@ if ($type === 'booking') {
     <?php endif; ?>
 
     <a href="<?= $backUrl ?>" class="btn">
-      <?= $type === 'booking' ? 'Wróć na stronę rezerwacji' : 'Wróć do sklepu' ?>
+      <?= $type === 'booking' ? 'Wróć na stronę rezerwacji' : ($type === 'voucher' ? 'Wróć na stronę główną' : 'Wróć do sklepu') ?>
     </a>
     <p class="notice">Numer ref.: <?= htmlspecialchars($sessionId ?: '-') ?></p>
   </div>
