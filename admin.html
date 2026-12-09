@@ -955,6 +955,26 @@
     .catch(function() { alert('Błąd połączenia.'); });
   }
   function markPaid(id) { orderAction(id, 'mark-paid'); }
+  function voucherCall(payload) {
+    payload.password = sessionStorage.getItem('adminPwd') || '';
+    fetch('admin-orders.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      .then(function(r) { return r.json(); })
+      .then(function(d) { if (d && d.ok) { refreshOrders(); } else { alert('Błąd: ' + ((d && d.error) || 'nieznany')); } })
+      .catch(function() { alert('Błąd połączenia.'); });
+  }
+  function voucherUse(id) {
+    var k = prompt('Ile złotych z bonu odliczyć od tej rezerwacji? (pełne złote)');
+    if (k === null) return;
+    var n = Number(String(k).replace(/\s/g, '').replace(',', '.'));
+    if (!Number.isInteger(n) || n < 1) { alert('Podaj kwotę w pełnych złotych, większą od zera.'); return; }
+    var opis = prompt('Opis (np. termin pobytu, imię gościa):') || '';
+    voucherCall({ action: 'voucher-use', id: id, kwota: n, opis: opis });
+  }
+  function voucherCancel(id) {
+    if (!confirm('Unieważnić bon? Zrób to po zwrocie wpłaty. Tego nie da się cofnąć w panelu.')) return;
+    var opis = prompt('Powód (np. odstąpienie, zwrot z dnia):') || '';
+    voucherCall({ action: 'voucher-cancel', id: id, opis: opis });
+  }
   function archiveOrder(id) { orderAction(id, 'archive'); }
 
   function renderOrders() {
@@ -970,19 +990,31 @@
     rows.forEach(function(o) {
       var klient = (o.type === 'booking' || o.type === 'booking_bank') ? (escHtml(o.imie) + ' ' + escHtml(o.nazwisko)) : escHtml(o.name || '');
       var kontakt = escHtml(o.email || '') + (o.telefon ? '<br>' + escHtml(o.telefon) : '');
-      var typ = (o.type === 'booking' || o.type === 'booking_bank') ? 'Nocleg' : 'Sklep';
+      var isBon = o.type === 'voucher';
+      var typ = (o.type === 'booking' || o.type === 'booking_bank') ? 'Nocleg' : (isBon ? 'Bon' : 'Sklep');
+      var bonInfo = isBon
+        ? '<br><strong>' + escHtml(o.code || '') + '</strong> saldo ' + (parseInt(o.saldo) || 0) + ' zł'
+          + (o.validUntil ? ', ważny do ' + escHtml(o.validUntil) : '')
+          + (o.voucherStatus === 'uniewazniony' ? ' <span style="color:#c62828;">UNIEWAŻNIONY</span>' : '')
+          + (o.status === 'paid' && o.mailStatus !== 'wyslany' ? ' <span style="color:#c62828;">mail: ' + escHtml(o.mailStatus || '?') + '</span>' : '')
+        : '';
+      var bonBtns = (isBon && o.status === 'paid' && o.voucherStatus !== 'uniewazniony')
+        ? '<button onclick="voucherUse(\'' + o.id + '\')" style="background:#C17817;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;margin-right:4px;">Wykorzystaj</button>'
+          + '<button onclick="voucherCancel(\'' + o.id + '\')" style="background:#fff;color:#c62828;border:1px solid #c62828;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;margin-right:4px;">Unieważnij</button>'
+        : '';
       var tr = document.createElement('tr');
       tr.innerHTML = '<td style="white-space:nowrap;">' + escHtml((o.created || '').slice(0, 16)) + '</td>'
         + '<td>' + typ + '</td>'
         + '<td>' + klient + '<br><span style="color:#bbb;font-size:0.75rem;">' + escHtml(o.id || o.sessionId || '') + '</span></td>'
         + '<td style="font-size:0.85rem;">' + kontakt + '</td>'
-        + '<td style="font-size:0.85rem;">' + orderDetails(o) + '</td>'
+        + '<td style="font-size:0.85rem;">' + orderDetails(o) + bonInfo + '</td>'
         + '<td style="white-space:nowrap;">' + (parseInt(o.kwota) || 0) + ' zł</td>'
         + '<td>' + orderStatusBadge(o.status) + '</td>'
         + '<td style="white-space:nowrap;">'
           + (o.status !== 'paid'
               ? '<button onclick="markPaid(\'' + o.id + '\')" style="background:#2e7d32;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;margin-right:4px;">Opłać</button>'
               : '')
+          + bonBtns
           + '<button onclick="archiveOrder(\'' + o.id + '\')" style="background:#eee;color:#555;border:none;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;">Archiwizuj</button>'
         + '</td>';
       tbody.appendChild(tr);

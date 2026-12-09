@@ -1,0 +1,132 @@
+<?php
+/**
+ * Obsluga transakcji z Autopay ITN (bez wejscia HTTP) - wolana z autopay-notify.php i z testow.
+ * Wymaga wczesniej: autopay-config.php, voucher-lib.php, guest-mail.php, voucher-send.php.
+ */
+
+/**
+ * Mail do admina po zaksięgowaniu płatności Autopay (analogicznie do przelewu).
+ */
+function autopay_admin_paid_email(array $o): void
+{
+    $adminEmail = 'marcelhoffman@gmail.com';
+    $isBooking  = ($o['type'] ?? '') === 'booking';
+    $e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+
+    if ($isBooking) {
+        $who   = trim(($o['imie'] ?? '') . ' ' . ($o['nazwisko'] ?? ''));
+        $title = 'Opłacona rezerwacja - ' . $who . ' - ' . ($o['checkin'] ?? '');
+        $rows  = '<tr><td style="padding:6px 12px;background:#f5f0e8;font-weight:bold;width:40%;">Gość</td><td style="padding:6px 12px;">' . $e($who) . '</td></tr>'
+               . '<tr><td style="padding:6px 12px;font-weight:bold;">Email</td><td style="padding:6px 12px;">' . $e($o['email'] ?? '') . '</td></tr>'
+               . '<tr><td style="padding:6px 12px;background:#f5f0e8;font-weight:bold;">Telefon</td><td style="padding:6px 12px;">' . $e($o['telefon'] ?? '') . '</td></tr>'
+               . '<tr><td style="padding:6px 12px;font-weight:bold;">Przyjazd</td><td style="padding:6px 12px;">' . $e($o['checkin'] ?? '') . '</td></tr>'
+               . '<tr><td style="padding:6px 12px;background:#f5f0e8;font-weight:bold;">Wyjazd</td><td style="padding:6px 12px;">' . $e($o['checkout'] ?? '') . '</td></tr>'
+               . '<tr><td style="padding:6px 12px;font-weight:bold;">Noce / goście</td><td style="padding:6px 12px;">' . ((int) ($o['noce'] ?? 0)) . ' / ' . ((int) ($o['goscie'] ?? 0)) . '</td></tr>';
+        $kwota = (int) ($o['kwota'] ?? 0);
+    } else {
+        $who   = $o['name'] ?? '';
+        $title = (($o['type'] ?? '') === 'voucher' ? 'Opłacony bon prezentowy - ' : 'Opłacone zamówienie (sklep) - ') . $who;
+        $items = '';
+        foreach (($o['items'] ?? []) as $it) {
+            $items .= $e($it['name'] ?? '') . ' x' . ((int) ($it['qty'] ?? 1)) . '<br>';
+        }
+        $rows  = '<tr><td style="padding:6px 12px;background:#f5f0e8;font-weight:bold;width:40%;">Klient</td><td style="padding:6px 12px;">' . $e($who) . '</td></tr>'
+               . '<tr><td style="padding:6px 12px;font-weight:bold;">Email</td><td style="padding:6px 12px;">' . $e($o['email'] ?? '') . '</td></tr>'
+               . '<tr><td style="padding:6px 12px;background:#f5f0e8;font-weight:bold;">Telefon</td><td style="padding:6px 12px;">' . $e($o['phone'] ?? '') . '</td></tr>'
+               . '<tr><td style="padding:6px 12px;font-weight:bold;">Produkty</td><td style="padding:6px 12px;">' . ($items ?: '-') . '</td></tr>'
+               . '<tr><td style="padding:6px 12px;background:#f5f0e8;font-weight:bold;">Dostawa</td><td style="padding:6px 12px;">' . $e($o['delivery'] ?? '') . (!empty($o['address']) ? ' / ' . $e($o['address']) : '') . '</td></tr>';
+        $kwota = (int) ($o['total'] ?? 0);
+    }
+
+    $subject = '=?UTF-8?B?' . base64_encode($title) . '?=';
+    $html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:sans-serif;color:#222;max-width:600px;margin:0 auto;padding:20px;">'
+          . '<h2 style="color:#C17817;">Płatność zaksięgowana - Willa Słońce</h2>'
+          . '<table style="border-collapse:collapse;width:100%;">' . $rows
+          . '<tr><td style="padding:6px 12px;font-weight:bold;font-size:1.1em;">Kwota</td><td style="padding:6px 12px;font-size:1.1em;color:#C17817;font-weight:bold;">' . $kwota . ' zł</td></tr>'
+          . '</table>'
+          . '<p style="margin-top:20px;color:#888;font-size:.85em;">Płatność: Autopay (online) | Ref: ' . $e($o['sessionId'] ?? '') . ' | ' . date('d.m.Y H:i') . '</p>'
+          . '</body></html>';
+
+    $headers  = 'MIME-Version: 1.0' . "\r\n";
+    $headers .= 'Content-Type: text/html; charset=UTF-8' . "\r\n";
+    $headers .= 'From: Willa Slonce <noreply@willaslonce.pl>' . "\r\n";
+
+    @mail($adminEmail, $subject, $html, $headers);
+}
+
+
+/**
+ * Blokada na caly odczyt -> zmiana -> zapis -> wysylka. Dwa rownolegle ITN nie wysla bonu dwa razy.
+ * Bez blokady: NOTCONFIRMED, Autopay ponowi ITN.
+ */
+function autopay_process_tx(string $orderId, array $tx): string
+{
+    $lock = order_lock($orderId);
+    if ($lock === null) {
+        error_log("Autopay ITN: brak blokady | orderId=$orderId");
+        return 'NOTCONFIRMED';
+    }
+    try {
+        return autopay_handle_tx($orderId, $tx);
+    } finally {
+        order_unlock($lock);
+    }
+}
+
+/**
+ * Obsluga jednej transakcji z ITN (wywolywana pod blokada zamowienia).
+ * Zwraca CONFIRMED albo NOTCONFIRMED (wtedy Autopay ponowi ITN po ok. 3 min).
+ */
+function autopay_handle_tx(string $orderId, array $tx): string
+{
+    $order = load_order($orderId);
+    if (!$order) {
+        error_log("Autopay ITN: brak zamowienia | orderId=$orderId");
+        return 'NOTCONFIRMED';
+    }
+
+    $status    = $tx['paymentStatus'] ?? '';
+    $isVoucher = ($order['type'] ?? '') === 'voucher';
+
+    // Juz oplacone: dla bonu dokanczamy wysylke, jesli wczesniej sie nie udala.
+    if (($order['status'] ?? '') === 'paid') {
+        return $isVoucher ? voucher_deliver($orderId, $order) : 'CONFIRMED';
+    }
+
+    if ($status === 'SUCCESS') {
+        // Kwota z ITN musi zgadzac sie z kwota zamowienia (obrona w glab)
+        $expected  = ($order['type'] ?? '') === 'booking' ? ($order['kwota'] ?? 0) : ($order['total'] ?? 0);
+        $itnAmount = number_format((float) ($tx['amount'] ?? 0), 2, '.', '');
+        if ($itnAmount !== number_format((float) $expected, 2, '.', '')) {
+            error_log("Autopay ITN: niezgodna kwota | orderId=$orderId | ITN=$itnAmount oczekiwano=" . number_format((float) $expected, 2, '.', ''));
+            return 'NOTCONFIRMED';
+        }
+
+        $order['status']      = 'paid';
+        $order['paidAt']      = date('Y-m-d H:i:s');
+        $order['autopayData'] = $tx;
+        if ($isVoucher) {
+            $order['validUntil'] = voucher_valid_until($order['paidAt']);
+            if (!save_order_checked($orderId, $order)) {
+                error_log("Autopay ITN: nie zapisano statusu paid | orderId=$orderId");
+                return 'NOTCONFIRMED';
+            }
+        } else {
+            save_order($orderId, $order);
+        }
+
+        // Webhook i mail do wlasciciela tylko raz: przy przejsciu pending -> paid (pod blokada).
+        $webhookUrl = ($order['type'] ?? '') === 'booking' ? N8N_BOOKING_WEBHOOK : N8N_SHOP_WEBHOOK;
+        send_webhook($webhookUrl, array_merge($order, ['payment_method' => 'autopay', 'source' => 'autopay_itn']));
+        autopay_admin_paid_email($order);
+
+        return $isVoucher ? voucher_deliver($orderId, $order) : 'CONFIRMED';
+    }
+
+    if ($status === 'FAILURE') {
+        $order['status'] = 'failed';
+        save_order($orderId, $order);
+    }
+    // FAILURE i PENDING: potwierdzamy odbior notyfikacji
+    return 'CONFIRMED';
+}

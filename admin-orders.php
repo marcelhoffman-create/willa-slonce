@@ -24,8 +24,51 @@ if (!admin_password_valid($body['password'] ?? '')) {
     exit;
 }
 
-// --- Akcje na zamowieniu (mark-paid / archive) ---
+// --- Akcje na bonie prezentowym (saldo / uniewaznienie), pod blokada zamowienia ---
 $action = $body['action'] ?? 'list';
+if ($action === 'voucher-use' || $action === 'voucher-cancel' || ($action === 'mark-paid' && strncmp((string) ($body['id'] ?? ''), 'BON-', 4) === 0)) {
+    require_once __DIR__ . '/payment/p24-config.php';
+    require_once __DIR__ . '/payment/voucher-lib.php';
+    require_once __DIR__ . '/payment/guest-mail.php';
+    require_once __DIR__ . '/payment/voucher-send.php';
+    $id = safe_order_id((string) ($body['id'] ?? ''));
+    if ($id === '' || !is_file(ORDERS_DIR . '/' . $id . '.json')) {
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'error' => 'Nie znaleziono bonu']);
+        exit;
+    }
+    $lock = order_lock($id);
+    if ($lock === null) {
+        http_response_code(503);
+        echo json_encode(['ok' => false, 'error' => 'Bon jest właśnie zmieniany, spróbuj za chwilę']);
+        exit;
+    }
+    try {
+        $o = load_order($id) ?: [];
+        $teraz = date('Y-m-d H:i:s');
+        if ($action === 'mark-paid') {
+            // Recznie oplacony bon (np. przelew): ważność od dzis + wysylka bonu do kupujacego.
+            if (($o['status'] ?? '') !== 'paid') {
+                $o['status'] = 'paid'; $o['paidAt'] = $teraz; $o['paidManually'] = true;
+                $o['validUntil'] = voucher_valid_until($teraz);
+            }
+            if (!save_order_checked($id, $o)) { http_response_code(500); echo json_encode(['ok' => false, 'error' => 'Błąd zapisu']); exit; }
+            $wynik = voucher_deliver($id, $o);
+            echo json_encode(['ok' => true, 'guestMailed' => $wynik === 'CONFIRMED' && (load_order($id)['mailStatus'] ?? '') === 'wyslany']);
+            exit;
+        }
+        $r = $action === 'voucher-use'
+            ? voucher_apply_use($o, $body['kwota'] ?? null, (string) ($body['opis'] ?? ''), $teraz)
+            : voucher_apply_cancel($o, (string) ($body['opis'] ?? ''), $teraz);
+        if (!$r['ok']) { http_response_code(400); echo json_encode(['ok' => false, 'error' => $r['error']], JSON_UNESCAPED_UNICODE); exit; }
+        if (!save_order_checked($id, $r['order'])) { http_response_code(500); echo json_encode(['ok' => false, 'error' => 'Błąd zapisu']); exit; }
+        echo json_encode(['ok' => true, 'saldo' => (int) ($r['order']['saldo'] ?? 0)]);
+        exit;
+    } finally {
+        order_unlock($lock);
+    }
+}
+
 if ($action === 'mark-paid' || $action === 'archive') {
     $id = safe_order_id((string) ($body['id'] ?? ''));
     if ($id === '') {
@@ -94,6 +137,13 @@ foreach (glob(__DIR__ . '/payment/orders/*.json') ?: [] as $file) {
         'order'     => $o['order']     ?? '',
         'delivery'  => $o['delivery']  ?? '',
         'address'   => $o['address']   ?? '',
+        // Bon prezentowy
+        'code'          => $o['code']          ?? '',
+        'saldo'         => $o['saldo']         ?? null,
+        'voucherStatus' => $o['voucherStatus'] ?? '',
+        'validUntil'    => $o['validUntil']    ?? '',
+        'mailStatus'    => $o['mailStatus']    ?? '',
+        'operacje'      => $o['operacje']      ?? [],
     ];
 }
 usort($orders, fn($a, $b) => strcmp((string) $b['created'], (string) $a['created']));

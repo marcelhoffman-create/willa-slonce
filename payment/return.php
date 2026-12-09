@@ -30,6 +30,7 @@
 <body>
 <?php
 require __DIR__ . '/p24-config.php';
+require_once __DIR__ . '/guest-mail.php';
 
 $type      = $_GET['type']    ?? '';
 $sessionId = $_GET['session'] ?? ($_GET['OrderID'] ?? '');
@@ -48,10 +49,15 @@ if ($order && ($order['type'] ?? '') === 'voucher') {
 
 if ($type === 'voucher') {
     $backUrl   = '../index.html';
+    $mailOk    = $isPaid && ($order['mailStatus'] ?? '') === 'wyslany';
     $title     = $isPaid ? 'Bon opłacony!' : 'Dziękujemy!';
-    $msg       = $isPaid
-        ? 'Bon prezentowy wysłaliśmy na Twój adres e-mail: kod i link do wersji do druku. Jeśli nie widzisz maila, sprawdź folder spam.'
-        : 'Czekamy na potwierdzenie płatności, zwykle kilka minut. Bon przyjdzie na Twój adres e-mail zaraz po zaksięgowaniu.';
+    if ($mailOk) {
+        $msg = 'Bon prezentowy wysłaliśmy na Twój adres e-mail: kod i link do wersji do druku. Jeśli nie widzisz maila, sprawdź folder spam.';
+    } elseif ($isPaid) {
+        $msg = 'Płatność jest zaksięgowana. Bon wysyłamy na Twój adres e-mail. Jeśli nie dotrze w ciągu godziny, zadzwoń: ' . WILLA_CONTACT_PHONE . '.';
+    } else {
+        $msg = 'Czekamy na potwierdzenie płatności, zwykle trwa to kilka minut. Po potwierdzeniu wyślemy bon na Twój adres e-mail.';
+    }
     $iconColor = $isPaid ? 'ok' : 'wait';
     $iconPath  = $isPaid
         ? '<polyline points="20 6 9 17 4 12"/>'

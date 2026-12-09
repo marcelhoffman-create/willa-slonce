@@ -53,13 +53,13 @@ if ($name === '') voucher_fail(400, 'Podaj imię i nazwisko kupującego.');
 if (!voucher_amount_valid($amount)) {
     voucher_fail(400, 'Kwota bonu musi być liczbą całkowitą od ' . VOUCHER_MIN . ' do ' . VOUCHER_MAX . ' zł.');
 }
-if (empty($body['regulamin'])) voucher_fail(400, 'Zaakceptuj regulamin.');
+if (($body['regulamin'] ?? null) !== true) voucher_fail(400, 'Zaakceptuj regulamin.');
 
 $amount    = (int) $amount;
 $sessionId = 'BON-' . date('Ymd-His') . '-' . substr(bin2hex(random_bytes(4)), 0, 8);
 $label     = 'Bon prezentowy ' . $amount . ' zl';
 
-save_order($sessionId, [
+$saved = save_order_checked($sessionId, [
     'type'        => 'voucher',
     'sessionId'   => $sessionId,
     'email'       => $email,
@@ -81,7 +81,21 @@ save_order($sessionId, [
     'created'     => date('Y-m-d H:i:s'),
     'status'      => 'pending',
     'payment'     => 'autopay',
+    // Bon: saldo i rejestr operacji (wykorzystanie, zwrot) prowadzi wlasciciel w panelu admina
+    'saldo'          => $amount,
+    'voucherStatus'  => 'aktywny',
+    'operacje'       => [],
+    // Wersja zaakceptowanych warunkow (regulamin.html#bony) i czas akceptacji
+    'regulaminWersja'     => VOUCHER_TERMS_VERSION,
+    'regulaminAkceptacja' => date('Y-m-d H:i:s'),
+    // Wysylka bonu: stan niezalezny od statusu platnosci
+    'mailStatus'  => 'oczekuje',
+    'mailProby'   => 0,
 ]);
+
+if (!$saved) {
+    voucher_fail(500, 'Nie udało się zapisać zamówienia, płatność nie została rozpoczęta. Spróbuj ponownie za chwilę albo zadzwoń do nas.');
+}
 
 $pay = autopay_payment($sessionId, (float) $amount, $email, 'Willa Slonce: ' . $label);
 

@@ -16,3 +16,4 @@ payment/orders/
 
 # Logs
 *.log
+availability_cache.json

@@ -53,11 +53,13 @@ document.addEventListener('DOMContentLoaded', function () {
     function openMobileMenu() {
         document.body.classList.add('menu-open');
         document.body.style.overflow = 'hidden';
+        if (hamburger) { hamburger.setAttribute('aria-expanded', 'true'); hamburger.setAttribute('aria-label', 'Zamknij menu'); }
     }
 
     function closeMobileMenu() {
         document.body.classList.remove('menu-open');
         document.body.style.overflow = '';
+        if (hamburger) { hamburger.setAttribute('aria-expanded', 'false'); hamburger.setAttribute('aria-label', 'Otwórz menu'); }
     }
 
     function toggleMobileMenu() {

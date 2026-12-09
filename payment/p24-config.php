@@ -201,6 +201,41 @@ function save_order(string $sessionId, array $data): void
     );
 }
 
+/**
+ * Zapis atomowy z kontrola bledu (bony): plik tymczasowy + rename, potem odczyt kontrolny.
+ * Zwraca false, gdy zamowienie nie zostalo zapisane - wtedy NIE wolno startowac platnosci.
+ */
+function save_order_checked(string $sessionId, array $data): bool
+{
+    $safe = preg_replace('/[^a-zA-Z0-9_-]/', '_', $sessionId);
+    $file = ORDERS_DIR . '/' . $safe . '.json';
+    $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    if ($json === false) return false;
+    $tmp = $file . '.tmp-' . bin2hex(random_bytes(4));
+    if (@file_put_contents($tmp, $json, LOCK_EX) !== strlen($json)) { @unlink($tmp); return false; }
+    if (!@rename($tmp, $file)) { @unlink($tmp); return false; }
+    clearstatcache(true, $file);
+    return @file_get_contents($file) === $json;
+}
+
+/**
+ * Wylaczna blokada zamowienia na czas odczyt -> zmiana -> zapis (np. dwa rownolegle ITN).
+ * Zwraca uchwyt do zwolnienia przez order_unlock() albo null, gdy blokady nie da sie zalozyc.
+ */
+function order_lock(string $sessionId)
+{
+    $safe = preg_replace('/[^a-zA-Z0-9_-]/', '_', $sessionId);
+    $fh = @fopen(ORDERS_DIR . '/' . $safe . '.lock', 'c');
+    if (!$fh) return null;
+    if (!flock($fh, LOCK_EX)) { fclose($fh); return null; }
+    return $fh;
+}
+
+function order_unlock($fh): void
+{
+    if ($fh) { flock($fh, LOCK_UN); fclose($fh); }
+}
+
 /** Odczytaj zamowienie z pliku */
 function load_order(string $sessionId): ?array
 {
