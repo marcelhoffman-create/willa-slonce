@@ -53,11 +53,10 @@ if ($action === 'voucher-use' || $action === 'voucher-cancel' || $action === 'vo
         if ($action === 'archive') {
             // Bon znika z archiwum dla linku do druku i dla ITN - archiwizujemy tylko bony zakonczone.
             $saldo = (int) ($o['saldo'] ?? 0);
-            $koniec = ($o['status'] ?? '') === 'failed'
-                || ($o['voucherStatus'] ?? '') === 'uniewazniony'
-                || (($o['status'] ?? '') === 'paid' && ($saldo <= 0 || voucher_expired($o, substr($teraz, 0, 10))))
-                || (($o['status'] ?? '') === 'pending' && strtotime((string) ($o['created'] ?? 'now')) < time() - 7 * 86400);
-            if (!$koniec) $odmowa('Tego bonu nie można archiwizować: jest aktywny albo czeka na płatność (pending młodszy niż 7 dni).');
+            // Tylko oplacone i zakonczone. Pending/failed zostaja: pozne ITN z Autopay musi je znalezc.
+            $koniec = ($o['status'] ?? '') === 'paid'
+                && (($o['voucherStatus'] ?? '') === 'uniewazniony' || $saldo <= 0 || voucher_expired($o, substr($teraz, 0, 10)));
+            if (!$koniec) $odmowa('Archiwizować można tylko bon opłacony i zakończony: unieważniony, wykorzystany w całości albo po terminie.');
             $archiveDir = ORDERS_DIR . '/_archive';
             if (!is_dir($archiveDir)) { @mkdir($archiveDir, 0755, true); }
             if (!@rename(ORDERS_DIR . '/' . $id . '.json', $archiveDir . '/' . $id . '.json')) { http_response_code(500); echo json_encode(['ok' => false, 'error' => 'Blad archiwizacji']); exit; }
@@ -81,6 +80,7 @@ if ($action === 'voucher-use' || $action === 'voucher-cancel' || $action === 'vo
         if ($action === 'voucher-resend') {
             // Wlasciciel decyduje o ponownej wysylce (takze po stanie "do sprawdzenia").
             if (($o['status'] ?? '') !== 'paid') $odmowa('Bon nie jest opłacony.');
+            if (($o['voucherStatus'] ?? 'aktywny') === 'uniewazniony') $odmowa('Bon jest unieważniony.');
             echo json_encode(['ok' => true, 'guestMailed' => voucher_deliver($id, $o, true)]);
             exit;
         }

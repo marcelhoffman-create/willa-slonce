@@ -25,11 +25,11 @@ function buyer_mails(string $tmp, string $buyer): int {
     return $n;
 }
 function all_mails(string $tmp): array { return glob("$tmp/mail-*.eml"); }
-function run_itn(string $id, string $amount, int $exit = 0, int $sleep = 0, bool $bg = false, string $cur = 'PLN') {
+function run_itn(string $id, string $amount, int $exit = 0, int $sleep = 0, bool $bg = false, string $cur = 'PLN', string $st = 'SUCCESS') {
     global $fake;
     $cmd = 'FAKE_EXIT=' . $exit . ' FAKE_SLEEP=' . $sleep . ' ' . escapeshellarg(PHP_BINARY)
          . ' -d sendmail_path=' . escapeshellarg($fake) . ' ' . escapeshellarg(__DIR__ . '/itn-helper.php')
-         . ' ' . escapeshellarg($id) . ' ' . escapeshellarg($amount) . ' ' . escapeshellarg($cur);
+         . ' ' . escapeshellarg($id) . ' ' . escapeshellarg($amount) . ' ' . escapeshellarg($cur) . ' ' . escapeshellarg($st);
     if ($bg) { $proc = proc_open($cmd, [1 => ['pipe', 'w']], $pipes); return [$proc, $pipes]; }
     return trim((string) shell_exec($cmd));
 }
@@ -86,6 +86,20 @@ cleanup($id); reset_mails($tmp);
 // H. Zla waluta
 $id = 'BON-TEST-H-' . bin2hex(random_bytes(3)); new_order($id, $buyer);
 check('H: waluta EUR -> NOTCONFIRMED, zamowienie pending', run_itn($id, '500.00', 0, 0, false, 'EUR') === 'NOTCONFIRMED' && load_order($id)['status'] === 'pending');
+cleanup($id); reset_mails($tmp);
+
+// I. FAILURE ze zla kwota nie zmienia stanu
+$id = 'BON-TEST-I-' . bin2hex(random_bytes(3)); new_order($id, $buyer);
+check('I: FAILURE z obca kwota -> NOTCONFIRMED, dalej pending', run_itn($id, '1.00', 0, 0, false, 'PLN', 'FAILURE') === 'NOTCONFIRMED' && load_order($id)['status'] === 'pending');
+check('I: FAILURE z wlasciwa kwota -> CONFIRMED, failed', run_itn($id, '500.00', 0, 0, false, 'PLN', 'FAILURE') === 'CONFIRMED' && load_order($id)['status'] === 'failed');
+cleanup($id); reset_mails($tmp);
+
+// J. Uniewazniony bon nie jest wysylany
+$id = 'BON-TEST-J-' . bin2hex(random_bytes(3)); new_order($id, $buyer);
+$o = load_order($id); $o['status'] = 'paid'; $o['validUntil'] = '10.12.2027'; $o['mailStatus'] = 'blad'; $o['voucherStatus'] = 'uniewazniony';
+save_order_checked($id, $o);
+run_itn($id, '500.00');
+check('J: uniewazniony bon - zero maili', buyer_mails($tmp, $buyer) === 0);
 cleanup($id); reset_mails($tmp);
 
 // D. Dwa rownolegle ITN (wysylka trwa 2 s) -> jeden bon

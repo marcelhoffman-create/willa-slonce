@@ -23,6 +23,7 @@ function voucher_deliver(string $orderId, array $order, bool $wymus = false): bo
     $stan = (string) ($order['mailStatus'] ?? 'oczekuje');
     if ($stan === 'wyslany') return true;
     if (($order['status'] ?? '') !== 'paid' || ($order['type'] ?? '') !== 'voucher') return false;
+    if (($order['voucherStatus'] ?? 'aktywny') === 'uniewazniony') return false;
     if (!$wymus) {
         if ($stan === 'wysylam' || $stan === 'do-sprawdzenia') {
             // Poprzednia proba przerwana w polowie: nie wysylamy drugi raz w ciemno.
@@ -41,6 +42,8 @@ function voucher_deliver(string $orderId, array $order, bool $wymus = false): bo
     $order['mailOstatniaProba'] = voucher_now()->format('Y-m-d H:i:s');
     if (!save_order_checked($orderId, $order)) {
         error_log("Bon: nie zapisano znacznika wysylki, mail wstrzymany | orderId=$orderId");
+        // Stan zostaje "oczekuje": ponowi powtorzony ITN albo strona powrotu. Alarm probuje tez maila.
+        voucher_alarm($orderId, $order, 'Nie udało się zapisać zamówienia przed wysyłką bonu - bon jeszcze nie wyszedł.');
         return false;
     }
 

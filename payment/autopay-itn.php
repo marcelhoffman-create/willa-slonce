@@ -99,7 +99,7 @@ function autopay_handle_tx(string $orderId, array $tx): string
     $status    = $tx['paymentStatus'] ?? '';
     $isVoucher = ($order['type'] ?? '') === 'voucher';
 
-    if ($status === 'SUCCESS' && !autopay_tx_matches($order, $tx)) {
+    if (($status === 'SUCCESS' || $status === 'FAILURE') && !autopay_tx_matches($order, $tx)) {
         error_log("Autopay ITN: niezgodna kwota lub waluta | orderId=$orderId | ITN=" . ($tx['amount'] ?? '') . ' ' . ($tx['currency'] ?? ''));
         return 'NOTCONFIRMED';
     }

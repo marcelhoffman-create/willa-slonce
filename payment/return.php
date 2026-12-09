@@ -48,7 +48,7 @@ $isPending = $order && ($order['status'] ?? '') === 'pending';
 if ($order && ($order['type'] ?? '') === 'voucher') {
     $type = 'voucher';
     // Ponowienie wysylki po wczesniejszym bledzie (pod blokada, z limitem prob w voucher_deliver).
-    if ($isPaid && ($order['mailStatus'] ?? '') === 'blad') {
+    if ($isPaid && in_array($order['mailStatus'] ?? 'oczekuje', ['blad', 'oczekuje'], true)) {
         $lock = order_lock((string) $sessionId);
         if ($lock) {
             try {
