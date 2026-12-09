@@ -31,6 +31,8 @@
 <?php
 require __DIR__ . '/p24-config.php';
 require_once __DIR__ . '/guest-mail.php';
+require_once __DIR__ . '/voucher-lib.php';
+require_once __DIR__ . '/voucher-send.php';
 
 $type      = $_GET['type']    ?? '';
 $sessionId = $_GET['session'] ?? ($_GET['OrderID'] ?? '');
@@ -45,6 +47,18 @@ $isPending = $order && ($order['status'] ?? '') === 'pending';
 
 if ($order && ($order['type'] ?? '') === 'voucher') {
     $type = 'voucher';
+    // Ponowienie wysylki po wczesniejszym bledzie (pod blokada, z limitem prob w voucher_deliver).
+    if ($isPaid && ($order['mailStatus'] ?? '') === 'blad') {
+        $lock = order_lock((string) $sessionId);
+        if ($lock) {
+            try {
+                $fresh = load_order((string) $sessionId);
+                if ($fresh) { voucher_deliver((string) $sessionId, $fresh); $order = load_order((string) $sessionId) ?: $order; }
+            } finally {
+                order_unlock($lock);
+            }
+        }
+    }
 }
 
 if ($type === 'voucher') {

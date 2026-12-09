@@ -48,6 +48,12 @@ function voucher_token_valid(string $t): bool
     return (bool) preg_match('/^[a-f0-9]{32}$/', $t);
 }
 
+/** Biezacy czas w Europe/Warsaw - jedno zrodlo dla paidAt i validUntil (niezaleznie od strefy PHP serwera). */
+function voucher_now(): DateTime
+{
+    return new DateTime('now', new DateTimeZone('Europe/Warsaw'));
+}
+
 /**
  * Data waznosci: 12 miesiecy kalendarzowych od dnia zakupu (= dnia zaksiegowania platnosci), format d.m.Y.
  * 10.12.2026 -> 10.12.2027. 29.02 -> 28.02 (bez przeskoku na marzec).
@@ -71,13 +77,24 @@ function voucher_terms_html(string $email): string
         . '<li>Sprzedawca: Novelty Space Marcel Hoffman, ul. Kaliny Jędrusik 6/70, 01-748 Warszawa, NIP 6342639783.</li>'
         . '<li>Bon jest kwotowy i ważny 12 miesięcy od dnia zakupu, czyli od dnia zaksięgowania płatności. Data ważności jest na bonie.</li>'
         . '<li>Bon wykorzystuje się w dowolnym wolnym terminie, zgodnie z warunkami rezerwacji z §5 regulaminu, zgłaszając rezerwację telefonicznie lub mailowo i podając kod bonu. Wartość bonu odliczamy od ceny pobytu, a różnicę ponad wartość bonu dopłaca się przy rezerwacji.</li>'
-        . '<li>Jeśli pobyt kosztuje mniej niż wartość bonu, pozostała kwota zostaje do wykorzystania przy kolejnej rezerwacji w okresie ważności. Bon nie podlega wymianie na gotówkę. Bon jest na okaziciela.</li>'
+        . '<li>Jeśli pobyt kosztuje mniej niż wartość bonu, pozostała kwota zostaje do wykorzystania przy kolejnej rezerwacji w okresie ważności. Bon nie podlega wymianie na gotówkę. Bon jest na okaziciela. Sprzedawca prowadzi ewidencję wykorzystania bonu, a po zwrocie wpłaty bon traci ważność.</li>'
+        . '<li>Zasady rezerwacji z §5 regulaminu: termin jest zarezerwowany po zaksięgowaniu wpłaty zaliczki lub pełnej kwoty. Ceny są w złotych i zawierają VAT, zależą od terminu i liczby gości. Odwołanie rezerwacji jest możliwe telefonicznie lub mailowo, a warunki zwrotu zaliczki ustalane są indywidualnie w zależności od terminu odwołania. Przyjazd od 15:00, wyjazd do 12:00, chyba że uzgodniono inaczej.</li>'
         . '</ol>'
         . '<h3 style="font-size:1em;margin:18px 0 6px;">Prawo odstąpienia od umowy</h3>'
         . '<p style="font-size:.85em;color:#444;margin:0;">Jako konsument możesz odstąpić od umowy zakupu bonu bez podawania przyczyny w terminie 14 dni od dnia jej zawarcia, czyli od dnia zakupu. '
         . 'Wystarczy przed upływem terminu wysłać oświadczenie, np. mailem na adres ' . $e($email) . '. Zwrot wpłaty następuje w ciągu 14 dni od otrzymania oświadczenia, tą samą metodą płatności. '
         . 'Z chwilą odstąpienia bon traci ważność. Jeżeli przed odstąpieniem zarezerwowano na podstawie bonu pobyt w oznaczonym terminie, do tej rezerwacji stosuje się zasady anulowania z §5 regulaminu. '
-        . 'Pełna treść: willaslonce.pl/regulamin.html, sekcje „Bony prezentowe” w §6 i §9.</p>';
+        . 'Pełna treść: willaslonce.pl/regulamin.html, sekcje „Bony prezentowe” w §6 i §9.</p>'
+        . '<h3 style="font-size:1em;margin:18px 0 6px;">Wzór formularza odstąpienia od umowy</h3>'
+        . '<p style="font-size:.85em;color:#444;margin:0;">(formularz należy wypełnić i odesłać tylko w przypadku chęci odstąpienia od umowy; można też napisać własnymi słowami)<br>'
+        . 'Adresat: Novelty Space Marcel Hoffman, ul. Kaliny Jędrusik 6/70, 01-748 Warszawa, ' . $e($email) . '<br>'
+        . 'Ja/My(*) niniejszym informuję/informujemy(*) o moim/naszym(*) odstąpieniu od umowy sprzedaży bonu prezentowego o kodzie: ....................<br>'
+        . 'Data zawarcia umowy: ....................<br>'
+        . 'Imię i nazwisko konsumenta(-ów): ....................<br>'
+        . 'Adres konsumenta(-ów): ....................<br>'
+        . 'Podpis konsumenta(-ów) (tylko jeżeli formularz jest przesyłany w wersji papierowej): ....................<br>'
+        . 'Data: ....................<br>'
+        . '(*) Niepotrzebne skreślić.</p>';
 }
 
 /** Tekst jednoliniowy: bez znakow sterujacych, przyciety. */

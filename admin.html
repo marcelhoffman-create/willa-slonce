@@ -954,7 +954,20 @@
     })
     .catch(function() { alert('Błąd połączenia.'); });
   }
-  function markPaid(id) { orderAction(id, 'mark-paid'); }
+  function markPaid(id) {
+    if (id.indexOf('BON-') === 0) {
+      var opis = prompt('Bon opłacony ręcznie? Wpisz, czym i kiedy wpłynęła płatność (np. przelew z 12.12). Bon pójdzie mailem do kupującego.');
+      if (!opis) return;
+      if (!confirm('Potwierdzasz, że pieniądze za ten bon są na koncie? Klient dostanie kod bonu.')) return;
+      voucherCall({ action: 'mark-paid', id: id, potwierdzenie: 'platnosc-reczna', opis: opis });
+      return;
+    }
+    orderAction(id, 'mark-paid');
+  }
+  function voucherResend(id) {
+    if (!confirm('Wysłać bon do kupującego jeszcze raz? Sprawdź najpierw, czy nie dostał go wcześniej (stan „do sprawdzenia”).')) return;
+    voucherCall({ action: 'voucher-resend', id: id });
+  }
   function voucherCall(payload) {
     payload.password = sessionStorage.getItem('adminPwd') || '';
     fetch('admin-orders.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
@@ -996,10 +1009,12 @@
         ? '<br><strong>' + escHtml(o.code || '') + '</strong> saldo ' + (parseInt(o.saldo) || 0) + ' zł'
           + (o.validUntil ? ', ważny do ' + escHtml(o.validUntil) : '')
           + (o.voucherStatus === 'uniewazniony' ? ' <span style="color:#c62828;">UNIEWAŻNIONY</span>' : '')
-          + (o.status === 'paid' && o.mailStatus !== 'wyslany' ? ' <span style="color:#c62828;">mail: ' + escHtml(o.mailStatus || '?') + '</span>' : '')
+          + (o.status === 'paid' && o.mailStatus !== 'wyslany' ? ' <span style="color:#c62828;font-weight:bold;">BON NIE WYSŁANY (' + escHtml(o.mailStatus || '?') + ')</span>' : '')
+          + (o.alarm && o.mailStatus !== 'wyslany' ? '<br><span style="color:#c62828;">' + escHtml(o.alarm.powod || '') + ' ' + escHtml(o.alarm.kiedy || '') + '</span>' : '')
         : '';
       var bonBtns = (isBon && o.status === 'paid' && o.voucherStatus !== 'uniewazniony')
         ? '<button onclick="voucherUse(\'' + o.id + '\')" style="background:#C17817;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;margin-right:4px;">Wykorzystaj</button>'
+          + (o.mailStatus !== 'wyslany' ? '<button onclick="voucherResend(\'' + o.id + '\')" style="background:#c62828;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;margin-right:4px;">Wyślij bon</button>' : '')
           + '<button onclick="voucherCancel(\'' + o.id + '\')" style="background:#fff;color:#c62828;border:1px solid #c62828;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;margin-right:4px;">Unieważnij</button>'
         : '';
       var tr = document.createElement('tr');

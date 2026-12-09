@@ -57,14 +57,15 @@ function autopay_admin_paid_email(array $o): void
 
 /**
  * Blokada na caly odczyt -> zmiana -> zapis -> wysylka. Dwa rownolegle ITN nie wysla bonu dwa razy.
- * Bez blokady: NOTCONFIRMED, Autopay ponowi ITN.
+ * Zwraca CONFIRMED / NOTCONFIRMED (odpowiedz dla Autopay) albo ERROR (blad po naszej stronie:
+ * autopay-notify.php odpowiada wtedy HTTP 500, a Autopay ponawia ITN).
  */
 function autopay_process_tx(string $orderId, array $tx): string
 {
     $lock = order_lock($orderId);
     if ($lock === null) {
         error_log("Autopay ITN: brak blokady | orderId=$orderId");
-        return 'NOTCONFIRMED';
+        return 'ERROR';
     }
     try {
         return autopay_handle_tx($orderId, $tx);
@@ -73,9 +74,19 @@ function autopay_process_tx(string $orderId, array $tx): string
     }
 }
 
+/** Kwota i waluta z ITN zgodne z zamowieniem (przy kazdym ITN, takze powtorzonym). */
+function autopay_tx_matches(array $order, array $tx): bool
+{
+    $expected = ($order['type'] ?? '') === 'booking' ? ($order['kwota'] ?? 0) : ($order['total'] ?? 0);
+    $amountOk = number_format((float) ($tx['amount'] ?? 0), 2, '.', '') === number_format((float) $expected, 2, '.', '');
+    $currency = strtoupper((string) ($tx['currency'] ?? ''));
+    return $amountOk && $currency === 'PLN';
+}
+
 /**
  * Obsluga jednej transakcji z ITN (wywolywana pod blokada zamowienia).
- * Zwraca CONFIRMED albo NOTCONFIRMED (wtedy Autopay ponowi ITN po ok. 3 min).
+ * CONFIRMED = ITN zweryfikowany i stan platnosci trwale zapisany. Wysylka bonu ma wlasny cykl
+ * (voucher-send.php) i nie wplywa na odpowiedz dla Autopay.
  */
 function autopay_handle_tx(string $orderId, array $tx): string
 {
@@ -88,28 +99,27 @@ function autopay_handle_tx(string $orderId, array $tx): string
     $status    = $tx['paymentStatus'] ?? '';
     $isVoucher = ($order['type'] ?? '') === 'voucher';
 
-    // Juz oplacone: dla bonu dokanczamy wysylke, jesli wczesniej sie nie udala.
+    if ($status === 'SUCCESS' && !autopay_tx_matches($order, $tx)) {
+        error_log("Autopay ITN: niezgodna kwota lub waluta | orderId=$orderId | ITN=" . ($tx['amount'] ?? '') . ' ' . ($tx['currency'] ?? ''));
+        return 'NOTCONFIRMED';
+    }
+
+    // Juz oplacone: potwierdzamy; dla bonu przy okazji ponawiamy wysylke po wczesniejszym bledzie.
     if (($order['status'] ?? '') === 'paid') {
-        return $isVoucher ? voucher_deliver($orderId, $order) : 'CONFIRMED';
+        if ($isVoucher) voucher_deliver($orderId, $order);
+        return 'CONFIRMED';
     }
 
     if ($status === 'SUCCESS') {
-        // Kwota z ITN musi zgadzac sie z kwota zamowienia (obrona w glab)
-        $expected  = ($order['type'] ?? '') === 'booking' ? ($order['kwota'] ?? 0) : ($order['total'] ?? 0);
-        $itnAmount = number_format((float) ($tx['amount'] ?? 0), 2, '.', '');
-        if ($itnAmount !== number_format((float) $expected, 2, '.', '')) {
-            error_log("Autopay ITN: niezgodna kwota | orderId=$orderId | ITN=$itnAmount oczekiwano=" . number_format((float) $expected, 2, '.', ''));
-            return 'NOTCONFIRMED';
-        }
-
+        $teraz = $isVoucher ? voucher_now() : null;
         $order['status']      = 'paid';
-        $order['paidAt']      = date('Y-m-d H:i:s');
+        $order['paidAt']      = $teraz ? $teraz->format('Y-m-d H:i:s') : date('Y-m-d H:i:s');
         $order['autopayData'] = $tx;
         if ($isVoucher) {
             $order['validUntil'] = voucher_valid_until($order['paidAt']);
             if (!save_order_checked($orderId, $order)) {
                 error_log("Autopay ITN: nie zapisano statusu paid | orderId=$orderId");
-                return 'NOTCONFIRMED';
+                return 'ERROR';
             }
         } else {
             save_order($orderId, $order);
@@ -120,7 +130,8 @@ function autopay_handle_tx(string $orderId, array $tx): string
         send_webhook($webhookUrl, array_merge($order, ['payment_method' => 'autopay', 'source' => 'autopay_itn']));
         autopay_admin_paid_email($order);
 
-        return $isVoucher ? voucher_deliver($orderId, $order) : 'CONFIRMED';
+        if ($isVoucher) voucher_deliver($orderId, $order);
+        return 'CONFIRMED';
     }
 
     if ($status === 'FAILURE') {
@@ -130,3 +141,4 @@ function autopay_handle_tx(string $orderId, array $tx): string
     // FAILURE i PENDING: potwierdzamy odbior notyfikacji
     return 'CONFIRMED';
 }
+

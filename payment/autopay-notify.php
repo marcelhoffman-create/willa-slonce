@@ -54,7 +54,14 @@ foreach ($parsed['transactions'] as $tx) {
     $orderId = $tx['orderID'] ?? '';
     if ($orderId === '') continue;
 
-    $confirmations[$orderId] = autopay_process_tx($orderId, $tx);
+    $wynik = autopay_process_tx($orderId, $tx);
+    if ($wynik === 'ERROR') {
+        // Blad zapisu po naszej stronie: bez potwierdzenia, HTTP 500 -> Autopay ponowi ITN.
+        http_response_code(500);
+        echo '<error>temporary failure</error>';
+        exit;
+    }
+    $confirmations[$orderId] = $wynik;
 }
 
 if (empty($confirmations)) {

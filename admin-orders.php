@@ -26,7 +26,9 @@ if (!admin_password_valid($body['password'] ?? '')) {
 
 // --- Akcje na bonie prezentowym (saldo / uniewaznienie), pod blokada zamowienia ---
 $action = $body['action'] ?? 'list';
-if ($action === 'voucher-use' || $action === 'voucher-cancel' || ($action === 'mark-paid' && strncmp((string) ($body['id'] ?? ''), 'BON-', 4) === 0)) {
+$isBonId = strncmp((string) ($body['id'] ?? ''), 'BON-', 4) === 0;
+if ($action === 'voucher-use' || $action === 'voucher-cancel' || $action === 'voucher-resend'
+    || ($isBonId && ($action === 'mark-paid' || $action === 'archive'))) {
     require_once __DIR__ . '/payment/p24-config.php';
     require_once __DIR__ . '/payment/voucher-lib.php';
     require_once __DIR__ . '/payment/guest-mail.php';
@@ -45,16 +47,41 @@ if ($action === 'voucher-use' || $action === 'voucher-cancel' || ($action === 'm
     }
     try {
         $o = load_order($id) ?: [];
-        $teraz = date('Y-m-d H:i:s');
+        $teraz = voucher_now()->format('Y-m-d H:i:s');
+        $odmowa = function (string $m) { http_response_code(400); echo json_encode(['ok' => false, 'error' => $m], JSON_UNESCAPED_UNICODE); exit; };
+
+        if ($action === 'archive') {
+            // Bon znika z archiwum dla linku do druku i dla ITN - archiwizujemy tylko bony zakonczone.
+            $saldo = (int) ($o['saldo'] ?? 0);
+            $koniec = ($o['status'] ?? '') === 'failed'
+                || ($o['voucherStatus'] ?? '') === 'uniewazniony'
+                || (($o['status'] ?? '') === 'paid' && ($saldo <= 0 || voucher_expired($o, substr($teraz, 0, 10))))
+                || (($o['status'] ?? '') === 'pending' && strtotime((string) ($o['created'] ?? 'now')) < time() - 7 * 86400);
+            if (!$koniec) $odmowa('Tego bonu nie można archiwizować: jest aktywny albo czeka na płatność (pending młodszy niż 7 dni).');
+            $archiveDir = ORDERS_DIR . '/_archive';
+            if (!is_dir($archiveDir)) { @mkdir($archiveDir, 0755, true); }
+            if (!@rename(ORDERS_DIR . '/' . $id . '.json', $archiveDir . '/' . $id . '.json')) { http_response_code(500); echo json_encode(['ok' => false, 'error' => 'Blad archiwizacji']); exit; }
+            echo json_encode(['ok' => true]);
+            exit;
+        }
+
         if ($action === 'mark-paid') {
-            // Recznie oplacony bon (np. przelew): ważność od dzis + wysylka bonu do kupujacego.
-            if (($o['status'] ?? '') !== 'paid') {
-                $o['status'] = 'paid'; $o['paidAt'] = $teraz; $o['paidManually'] = true;
-                $o['validUntil'] = voucher_valid_until($teraz);
-            }
+            // Tylko udokumentowana platnosc reczna (np. przelew), z potwierdzeniem w panelu.
+            if (($o['status'] ?? '') === 'paid') $odmowa('Bon jest już opłacony.');
+            if (($body['potwierdzenie'] ?? '') !== 'platnosc-reczna') $odmowa('Brak potwierdzenia płatności ręcznej.');
+            $opis = voucher_clean_line((string) ($body['opis'] ?? ''), 200);
+            if ($opis === '') $odmowa('Podaj, czym i kiedy wpłynęła płatność (np. przelew z 12.12).');
+            $o['status'] = 'paid'; $o['paidAt'] = $teraz; $o['paidManually'] = true; $o['platnoscReczna'] = $opis;
+            $o['validUntil'] = voucher_valid_until($teraz);
             if (!save_order_checked($id, $o)) { http_response_code(500); echo json_encode(['ok' => false, 'error' => 'Błąd zapisu']); exit; }
-            $wynik = voucher_deliver($id, $o);
-            echo json_encode(['ok' => true, 'guestMailed' => $wynik === 'CONFIRMED' && (load_order($id)['mailStatus'] ?? '') === 'wyslany']);
+            echo json_encode(['ok' => true, 'guestMailed' => voucher_deliver($id, $o)]);
+            exit;
+        }
+
+        if ($action === 'voucher-resend') {
+            // Wlasciciel decyduje o ponownej wysylce (takze po stanie "do sprawdzenia").
+            if (($o['status'] ?? '') !== 'paid') $odmowa('Bon nie jest opłacony.');
+            echo json_encode(['ok' => true, 'guestMailed' => voucher_deliver($id, $o, true)]);
             exit;
         }
         $r = $action === 'voucher-use'
@@ -143,6 +170,7 @@ foreach (glob(__DIR__ . '/payment/orders/*.json') ?: [] as $file) {
         'voucherStatus' => $o['voucherStatus'] ?? '',
         'validUntil'    => $o['validUntil']    ?? '',
         'mailStatus'    => $o['mailStatus']    ?? '',
+        'alarm'         => $o['alarm']         ?? null,
         'operacje'      => $o['operacje']      ?? [],
     ];
 }

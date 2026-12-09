@@ -25,11 +25,11 @@ function buyer_mails(string $tmp, string $buyer): int {
     return $n;
 }
 function all_mails(string $tmp): array { return glob("$tmp/mail-*.eml"); }
-function run_itn(string $id, string $amount, int $exit = 0, int $sleep = 0, bool $bg = false) {
+function run_itn(string $id, string $amount, int $exit = 0, int $sleep = 0, bool $bg = false, string $cur = 'PLN') {
     global $fake;
     $cmd = 'FAKE_EXIT=' . $exit . ' FAKE_SLEEP=' . $sleep . ' ' . escapeshellarg(PHP_BINARY)
          . ' -d sendmail_path=' . escapeshellarg($fake) . ' ' . escapeshellarg(__DIR__ . '/itn-helper.php')
-         . ' ' . escapeshellarg($id) . ' ' . escapeshellarg($amount);
+         . ' ' . escapeshellarg($id) . ' ' . escapeshellarg($amount) . ' ' . escapeshellarg($cur);
     if ($bg) { $proc = proc_open($cmd, [1 => ['pipe', 'w']], $pipes); return [$proc, $pipes]; }
     return trim((string) shell_exec($cmd));
 }
@@ -55,26 +55,37 @@ check('A: powtorzony ITN -> CONFIRMED', run_itn($id, '500.00') === 'CONFIRMED');
 check('A: powtorzony ITN nie wysyla nic', count(all_mails($tmp)) === $przed);
 cleanup($id); reset_mails($tmp);
 
-// B. Awaria maila -> NOTCONFIRMED, potem ponowienie
+// B. Awaria maila -> ITN i tak CONFIRMED (platnosc zapisana), wysylka ponawiana osobno
 $id = 'BON-TEST-B-' . bin2hex(random_bytes(3)); new_order($id, $buyer);
-check('B: mail nie wychodzi -> NOTCONFIRMED (Autopay ponowi)', run_itn($id, '500.00', 1) === 'NOTCONFIRMED');
+check('B: mail nie wychodzi -> CONFIRMED (platnosc zweryfikowana i zapisana)', run_itn($id, '500.00', 1) === 'CONFIRMED');
 $o = load_order($id);
-check('B: platnosc zapisana mimo bledu maila', $o['status'] === 'paid' && $o['mailStatus'] === 'blad-ponowie' && $o['mailProby'] === 1);
-$adminPrzed = count(all_mails($tmp));
-check('B: kolejny ITN, mail dziala -> CONFIRMED', run_itn($id, '500.00', 0) === 'CONFIRMED');
+check('B: platnosc zapisana, stan wysylki blad, 1 proba', $o['status'] === 'paid' && $o['mailStatus'] === 'blad' && $o['mailProby'] === 1);
+check('B: alarm zapisany w zamowieniu (widoczny w panelu)', is_array($o['alarm'] ?? null) && $o['alarm']['mail'] === 'blad');
+$przed = count(all_mails($tmp));
+check('B: powtorzony ITN, mail dziala -> CONFIRMED', run_itn($id, '500.00', 0) === 'CONFIRMED');
 $o = load_order($id);
-check('B: mail wyslany przy drugiej probie', $o['mailStatus'] === 'wyslany' && $o['mailProby'] === 2);
-check('B: mail do wlasciciela o platnosci nie powtorzony (tylko bon + kopia)', count(all_mails($tmp)) - $adminPrzed === 2);
+check('B: bon wyslany przy drugiej probie', $o['mailStatus'] === 'wyslany' && $o['mailProby'] === 2);
+check('B: mail do wlasciciela o platnosci nie powtorzony (tylko bon + kopia)', count(all_mails($tmp)) - $przed === 2);
 cleanup($id); reset_mails($tmp);
 
-// C. Limit prob -> CONFIRMED + alarm
+// C. Limit automatycznych prob (5) -> potem automat nie probuje
 $id = 'BON-TEST-C-' . bin2hex(random_bytes(3)); new_order($id, $buyer);
-$wyn = [];
-for ($i = 0; $i < 10; $i++) $wyn[] = run_itn($id, '500.00', 1);
+for ($i = 0; $i < 7; $i++) run_itn($id, '500.00', 1);
 $o = load_order($id);
-check('C: 9 x NOTCONFIRMED, 10. CONFIRMED', count(array_filter(array_slice($wyn, 0, 9), fn($w) => $w === 'NOTCONFIRMED')) === 9 && $wyn[9] === 'CONFIRMED');
-check('C: stan blad-reczna po 10 probach', $o['mailStatus'] === 'blad-reczna' && $o['mailProby'] === 10);
-check('C: 11. ITN nie probuje juz wysylac', run_itn($id, '500.00', 1) === 'CONFIRMED' && load_order($id)['mailProby'] === 10);
+check('C: po 7 ITN tylko 5 prob wysylki, stan blad', $o['mailProby'] === 5 && $o['mailStatus'] === 'blad');
+cleanup($id); reset_mails($tmp);
+
+// G. Przerwana wysylka (stan "wysylam") -> automat nie wysyla drugi raz, stan do sprawdzenia
+$id = 'BON-TEST-G-' . bin2hex(random_bytes(3)); new_order($id, $buyer);
+$o = load_order($id); $o['status'] = 'paid'; $o['validUntil'] = '10.12.2027'; $o['mailStatus'] = 'wysylam'; $o['mailProby'] = 1;
+save_order_checked($id, $o);
+check('G: ITN po przerwanej wysylce -> CONFIRMED', run_itn($id, '500.00') === 'CONFIRMED');
+check('G: zero maili do kupujacego, stan do-sprawdzenia', buyer_mails($tmp, $buyer) === 0 && load_order($id)['mailStatus'] === 'do-sprawdzenia');
+cleanup($id); reset_mails($tmp);
+
+// H. Zla waluta
+$id = 'BON-TEST-H-' . bin2hex(random_bytes(3)); new_order($id, $buyer);
+check('H: waluta EUR -> NOTCONFIRMED, zamowienie pending', run_itn($id, '500.00', 0, 0, false, 'EUR') === 'NOTCONFIRMED' && load_order($id)['status'] === 'pending');
 cleanup($id); reset_mails($tmp);
 
 // D. Dwa rownolegle ITN (wysylka trwa 2 s) -> jeden bon

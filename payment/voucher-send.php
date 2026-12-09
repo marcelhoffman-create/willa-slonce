@@ -1,58 +1,83 @@
 <?php
 /**
- * Wysylka bonu prezentowego do kupujacego (ITN i panel admina).
- * Wymaga wczesniej: p24-config.php (save_order_checked), voucher-lib.php, guest-mail.php.
+ * Wysylka bonu prezentowego do kupujacego (ITN, strona powrotu, panel admina).
+ * Wymaga wczesniej: p24-config.php (save_order_checked, order_lock), voucher-lib.php, guest-mail.php.
+ * Wolac POD BLOKADA zamowienia (order_lock).
+ *
+ * Zasada "najwyzej raz": przed mail() zapisujemy trwale mailStatus=wysylam. Nie da sie zapisac -> nie wysylamy.
+ * Po mail() zapisujemy wyslany/blad. Gdy ten zapis sie nie uda, zostaje "wysylam" i automat juz nie ponawia
+ * (nie wiadomo, czy mail wyszedl) - decyzja nalezy do wlasciciela w panelu (przycisk "Wyślij bon").
+ *
+ * Ponowienia po bledzie: powtorzony ITN, wejscie klienta na strone powrotu, przycisk w panelu.
+ * Stan i alarm sa widoczne w panelu admina niezaleznie od poczty.
  */
 
+const VOUCHER_AUTO_MAX_PROB = 5; // automatyczne proby (ITN + strona powrotu); panel moze wiecej
+
 /**
- * Wysylka bonu do kupujacego: stan wysylki (mailStatus) jest niezalezny od statusu platnosci.
- * Nieudana proba -> NOTCONFIRMED, wiec Autopay ponowi ITN i wysylka sprobuje jeszcze raz.
- * Po VOUCHER_MAIL_MAX_PROB probach: CONFIRMED + alarm do wlasciciela (wyslac bon recznie).
+ * @param bool $wymus  panel admina: wysylka mimo stanu "wysylam"/"do-sprawdzenia" i limitu prob
+ * @return bool true, gdy bon jest wyslany (teraz albo wczesniej)
  */
-function voucher_deliver(string $orderId, array $order): string
+function voucher_deliver(string $orderId, array $order, bool $wymus = false): bool
 {
-    if (($order['mailStatus'] ?? '') === 'wyslany') return 'CONFIRMED';
-    if (($order['mailStatus'] ?? '') === 'blad-reczna') return 'CONFIRMED';
+    $stan = (string) ($order['mailStatus'] ?? 'oczekuje');
+    if ($stan === 'wyslany') return true;
+    if (($order['status'] ?? '') !== 'paid' || ($order['type'] ?? '') !== 'voucher') return false;
+    if (!$wymus) {
+        if ($stan === 'wysylam' || $stan === 'do-sprawdzenia') {
+            // Poprzednia proba przerwana w polowie: nie wysylamy drugi raz w ciemno.
+            if ($stan === 'wysylam') {
+                $order['mailStatus'] = 'do-sprawdzenia';
+                save_order_checked($orderId, $order);
+                voucher_alarm($orderId, $order, 'Przerwana wysyłka - nie wiadomo, czy klient dostał bon.');
+            }
+            return false;
+        }
+        if ((int) ($order['mailProby'] ?? 0) >= VOUCHER_AUTO_MAX_PROB) return false;
+    }
+
+    $order['mailStatus'] = 'wysylam';
+    $order['mailProby']  = (int) ($order['mailProby'] ?? 0) + 1;
+    $order['mailOstatniaProba'] = voucher_now()->format('Y-m-d H:i:s');
+    if (!save_order_checked($orderId, $order)) {
+        error_log("Bon: nie zapisano znacznika wysylki, mail wstrzymany | orderId=$orderId");
+        return false;
+    }
 
     $sent = guest_send(
         $order,
         voucher_mail_subject($order),
         guest_mail_shell('Twój bon prezentowy', voucher_mail_inner($order, WILLA_SITE, WILLA_CONTACT_PHONE, WILLA_CONTACT_EMAIL))
     );
-    $order['mailProby'] = (int) ($order['mailProby'] ?? 0) + 1;
 
-    if ($sent) {
-        $order['mailStatus'] = 'wyslany';
-        $order['mailWyslany'] = date('Y-m-d H:i:s');
-        if (!save_order_checked($orderId, $order)) {
-            // Mail poszedl, ale stan sie nie zapisal: lepiej potwierdzic niz wyslac drugi raz.
-            error_log("Autopay ITN: bon wyslany, stan niezapisany | orderId=$orderId");
-        }
-        return 'CONFIRMED';
+    $order['mailStatus'] = $sent ? 'wyslany' : 'blad';
+    if ($sent) $order['mailWyslany'] = voucher_now()->format('Y-m-d H:i:s');
+    if (!save_order_checked($orderId, $order)) {
+        // Zostaje "wysylam": automat nie wysle drugi raz, panel pokaze stan do sprawdzenia.
+        error_log("Bon: stan po wysylce niezapisany | orderId=$orderId | sent=" . ($sent ? 1 : 0));
+        return $sent;
     }
-
-    if ($order['mailProby'] >= VOUCHER_MAIL_MAX_PROB) {
-        $order['mailStatus'] = 'blad-reczna';
-        save_order_checked($orderId, $order);
-        voucher_alarm_email($order);
-        return 'CONFIRMED';
-    }
-
-    $order['mailStatus'] = 'blad-ponowie';
-    save_order_checked($orderId, $order);
-    return 'NOTCONFIRMED';
+    if (!$sent) voucher_alarm($orderId, $order, 'Mail z bonem nie wyszedł (próba ' . $order['mailProby'] . ').');
+    return $sent;
 }
 
-/** Alarm do wlasciciela: bon oplacony, ale mail do kupujacego nie wyszedl. */
-function voucher_alarm_email(array $o): void
+/**
+ * Alarm dla wlasciciela: zapis w zamowieniu (widoczny w panelu, nie zalezy od poczty) + proba maila.
+ * Wynik maila alarmowego tez jest zapisany.
+ */
+function voucher_alarm(string $orderId, array $order, string $powod): void
 {
     $e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
-    $subject = '=?UTF-8?B?' . base64_encode('PILNE: bon opłacony, mail do klienta nie wyszedł - ' . ($o['name'] ?? '')) . '?=';
+    $subject = '=?UTF-8?B?' . base64_encode('PILNE: bon prezentowy - ' . $powod) . '?=';
     $html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:sans-serif;">'
-          . '<p>Bon ' . $e($o['code'] ?? '') . ' (' . (int) ($o['total'] ?? 0) . ' zł) jest opłacony, ale po ' . (int) ($o['mailProby'] ?? 0) . ' próbach mail do kupującego nie wyszedł.</p>'
-          . '<p>Klient: ' . $e($o['name'] ?? '') . ', ' . $e($o['email'] ?? '') . ', ' . $e($o['phone'] ?? '') . '</p>'
-          . '<p>Link do bonu do druku (wyślij ręcznie): ' . $e(voucher_print_url(WILLA_SITE, (string) ($o['token'] ?? ''))) . '</p>'
-          . '<p>Ref: ' . $e($o['sessionId'] ?? '') . '</p></body></html>';
-    $headers  = "MIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\nFrom: Willa Slonce <noreply@willaslonce.pl>\r\n";
-    @mail(WILLA_CONTACT_EMAIL, $subject, $html, $headers);
+          . '<p>' . $e($powod) . '</p>'
+          . '<p>Bon ' . $e($order['code'] ?? '') . ' (' . (int) ($order['total'] ?? 0) . ' zł), opłacony.</p>'
+          . '<p>Klient: ' . $e($order['name'] ?? '') . ', ' . $e($order['email'] ?? '') . ', ' . $e($order['phone'] ?? '') . '</p>'
+          . '<p>Link do bonu do druku: ' . $e(voucher_print_url(WILLA_SITE, (string) ($order['token'] ?? ''))) . '</p>'
+          . '<p>W panelu admina (Rezerwacje i zamówienia) jest przycisk „Wyślij bon”. Ref: ' . $e($order['sessionId'] ?? '') . '</p></body></html>';
+    $headers = "MIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\nFrom: Willa Slonce <noreply@willaslonce.pl>\r\n";
+    $ok = @mail(WILLA_CONTACT_EMAIL, $subject, $html, $headers);
+
+    $order['alarm'] = ['powod' => $powod, 'kiedy' => voucher_now()->format('Y-m-d H:i:s'), 'mail' => $ok ? 'wyslany' : 'blad'];
+    if (!save_order_checked($orderId, $order)) error_log("Bon: alarm niezapisany | orderId=$orderId | $powod");
 }
