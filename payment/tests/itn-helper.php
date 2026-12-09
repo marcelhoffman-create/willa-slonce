@@ -6,4 +6,11 @@ require_once __DIR__ . '/../voucher-lib.php';
 require_once __DIR__ . '/../guest-mail.php';
 require_once __DIR__ . '/../voucher-send.php';
 require_once __DIR__ . '/../autopay-itn.php';
+if (($argv[2] ?? '') === 'deliver') {
+    // Tryb wysylki bonu (jak strona powrotu): php itn-helper.php <orderId> deliver
+    $l = order_lock($argv[1]); $o = load_order($argv[1]);
+    echo voucher_deliver($argv[1], $o) ? 'SENT' : 'NOTSENT';
+    order_unlock($l);
+    exit;
+}
 echo autopay_process_tx($argv[1], ['orderID' => $argv[1], 'amount' => $argv[2], 'currency' => $argv[3] ?? 'PLN', 'paymentStatus' => $argv[4] ?? 'SUCCESS']);

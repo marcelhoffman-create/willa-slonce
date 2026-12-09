@@ -37,13 +37,14 @@ function voucher_deliver(string $orderId, array $order, bool $wymus = false): bo
         if ((int) ($order['mailProby'] ?? 0) >= VOUCHER_AUTO_MAX_PROB) return false;
     }
 
+    $przed = $order; // stan sprzed proby - wraca do alarmu, gdy znacznika nie da sie zapisac
     $order['mailStatus'] = 'wysylam';
     $order['mailProby']  = (int) ($order['mailProby'] ?? 0) + 1;
     $order['mailOstatniaProba'] = voucher_now()->format('Y-m-d H:i:s');
     if (!save_order_checked($orderId, $order)) {
         error_log("Bon: nie zapisano znacznika wysylki, mail wstrzymany | orderId=$orderId");
         // Stan zostaje "oczekuje": ponowi powtorzony ITN albo strona powrotu. Alarm probuje tez maila.
-        voucher_alarm($orderId, $order, 'Nie udało się zapisać zamówienia przed wysyłką bonu - bon jeszcze nie wyszedł.');
+        voucher_alarm($orderId, $przed, 'Nie udało się zapisać zamówienia przed wysyłką bonu - bon jeszcze nie wyszedł.');
         return false;
     }
 

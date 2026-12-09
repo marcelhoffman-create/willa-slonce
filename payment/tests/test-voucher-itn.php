@@ -102,6 +102,18 @@ run_itn($id, '500.00');
 check('J: uniewazniony bon - zero maili', buyer_mails($tmp, $buyer) === 0);
 cleanup($id); reset_mails($tmp);
 
+// K. Katalog zamowien tylko do odczytu: znacznika nie da sie zapisac -> bon nie wychodzi, stan na dysku bez "wysylam"
+$id = 'BON-TEST-K-' . bin2hex(random_bytes(3)); new_order($id, $buyer);
+$o = load_order($id); $o['status'] = 'paid'; $o['validUntil'] = '10.12.2027'; save_order_checked($id, $o);
+chmod(ORDERS_DIR, 0555);
+$wynikK = run_itn($id, 'deliver');
+chmod(ORDERS_DIR, 0755);
+$o = load_order($id);
+check('K: brak zapisu znacznika -> NOTSENT, zero maili do kupujacego', $wynikK === 'NOTSENT' && buyer_mails($tmp, $buyer) === 0);
+check('K: stan na dysku zostaje oczekuje (strona powrotu i ITN ponowia)', ($o['mailStatus'] ?? '') === 'oczekuje');
+check('K: po odblokowaniu kolejna proba wysyla bon', run_itn($id, 'deliver') === 'SENT' && buyer_mails($tmp, $buyer) === 1);
+cleanup($id); reset_mails($tmp);
+
 // D. Dwa rownolegle ITN (wysylka trwa 2 s) -> jeden bon
 $id = 'BON-TEST-D-' . bin2hex(random_bytes(3)); new_order($id, $buyer);
 $p1 = run_itn($id, '500.00', 0, 2, true); $p2 = run_itn($id, '500.00', 0, 2, true);
