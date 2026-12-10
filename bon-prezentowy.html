@@ -67,6 +67,40 @@
         .suma b{font-family:'Playfair Display',serif;font-size:1.7rem;color:var(--color-accent)}
         .bon-form .btn{width:100%;justify-content:center;border:0;cursor:pointer;font-size:1rem}
         .blad{color:#b3261e;font-size:.9rem;margin:0 0 12px;display:none}
+        /* 10.12.2026: wizualizacja bonu (wariant A) - cyfrowy i do druku */
+        .bw{max-width:1080px;margin:0 auto;padding:0 24px 72px}
+        .bw .lab{font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:var(--color-accent);font-weight:600}
+        .bw h2{font-size:clamp(1.6rem,2.6vw,2.1rem);margin:8px 0 10px;line-height:1.2}
+        .bw-sub{color:var(--color-text-medium);max-width:720px;line-height:1.6;margin:0 0 28px}
+        .bw-scena{position:relative;background:linear-gradient(135deg,#efe6d8,#e3d5c0);border-radius:22px;padding:70px 40px 60px;display:flex;align-items:center;justify-content:center;gap:56px;overflow:hidden}
+        .bw-pill{position:absolute;display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid #e8dcc8;border-radius:30px;padding:8px 15px;font-size:.88rem;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.06);color:var(--color-text-dark)}
+        .bw-pill i{width:22px;height:22px;border-radius:50%;background:var(--color-accent);color:#fff;font-style:normal;display:grid;place-items:center;font-size:.75rem}
+        .bw-p1{left:40px;top:20px}.bw-p2{right:40px;bottom:18px}
+        .bw-karta{width:min(520px,100%);aspect-ratio:297/210;background:#FAF8F5;border:8px solid #fff;outline:1px solid var(--color-accent);outline-offset:-18px;display:grid;grid-template-columns:1.05fr 1fr;box-shadow:0 18px 50px rgba(43,33,24,.22);transform:rotate(-3deg);flex:none}
+        .bw-karta img{width:100%;height:100%;object-fit:cover;display:block}
+        .bw-t{padding:22px 18px;display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0}
+        .bw-l{font-size:.58rem;letter-spacing:.18em;text-transform:uppercase;color:var(--color-accent);font-weight:600;margin:0}
+        .bw-t h3{font-family:'Playfair Display',serif;font-size:1.3rem;line-height:1.1;margin:0}
+        .bw-kw{font-family:'Playfair Display',serif;font-size:1.9rem;color:var(--color-accent);margin:0}
+        .bw-dla{font-size:.72rem;margin:0}.bw-ded{font-size:.66rem;font-style:italic;color:#5a4b3c;margin:0}
+        .bw-kod{display:inline-block;border:1px dashed var(--color-accent);padding:4px 8px;font-weight:600;letter-spacing:.1em;font-size:.7rem;white-space:nowrap}
+        .bw-tel{width:250px;height:500px;border-radius:38px;background:#1d1a17;padding:12px;box-shadow:0 18px 50px rgba(43,33,24,.25);transform:rotate(3deg);flex:none}
+        .bw-ekran{width:100%;height:100%;border-radius:28px;background:#fff;overflow:hidden;font-size:.7rem}
+        .bw-notch{width:80px;height:18px;border-radius:12px;background:#1d1a17;margin:4px auto 6px}
+        .bw-mn{padding:8px 14px;border-bottom:1px solid #eee}.bw-mn b{display:block;font-size:.76rem}.bw-mn span{color:#888;font-size:.64rem}
+        .bw-mt{padding:14px}
+        .bw-mt h4{font-family:'Playfair Display',serif;font-size:1.05rem;color:var(--color-accent);margin:0 0 8px}
+        .bw-row{display:flex;justify-content:space-between;padding:6px 8px;background:#f5f0e8;margin:4px 0;border-radius:4px}
+        .bw-row strong{color:var(--color-accent);letter-spacing:.04em}
+        .bw-btn{display:block;text-align:center;background:var(--color-accent);color:#fff;border-radius:20px;padding:9px;margin-top:12px;font-weight:600}
+        .bw-mini{margin-top:10px;aspect-ratio:297/210;border:1px solid #e8dcc8;border-radius:4px;display:grid;grid-template-columns:1fr 1fr;overflow:hidden;background:#FAF8F5}
+        .bw-mini img{width:100%;height:100%;object-fit:cover;display:block}
+        .bw-mini span{align-self:center;text-align:center;font-family:'Playfair Display',serif;color:var(--color-accent);font-size:.95rem}
+        .bw-opis{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:28px}
+        .bw-opis h3{font-size:1.15rem;margin:0 0 6px}.bw-opis p{margin:0;color:var(--color-text-medium);line-height:1.6}
+        .bw-uwaga{font-size:.8rem;color:var(--color-text-gray);margin:12px 0 0}
+        @media (max-width:900px){.bw-scena{flex-direction:column;gap:40px;padding:70px 20px 70px}.bw-karta{transform:rotate(-2deg)}.bw-tel{transform:none}.bw-p1{left:20px;top:18px}.bw-p2{right:20px;bottom:18px}.bw-opis{grid-template-columns:1fr}}
+        @media (max-width:480px){.bw-scena{padding:78px 14px 76px}.bw-t{padding:12px 10px;gap:3px}.bw-t h3{font-size:.95rem}.bw-kw{font-size:1.3rem}.bw-ded{display:none}.bw-kod{font-size:.58rem;letter-spacing:.05em;padding:3px 5px}.bw-l{font-size:.5rem}}
         .bon-faq{max-width:820px;margin:0 auto;padding:0 24px 80px}
         .bon-faq h2{text-align:center;margin-bottom:24px}
         .bon-faq details{border-bottom:1px solid var(--color-border);padding:16px 0}
@@ -136,7 +170,7 @@
             <p>Cały domek tylko dla obdarowanych: do 6 osób, prywatna sauna fińska w cenie, dwa tarasy, balkon z widokiem na góry i ogród z grillem. Blisko szlaków na Błatnią i do wyciągów w Brennej.</p>
             <ol class="bon-kroki">
                 <li><b>Wybierz kwotę i zapłać online.</b> Możesz dopisać imię obdarowanego i krótką dedykację.</li>
-                <li><b>Odbierz bon na e-mail.</b> Dostajesz kod i link do bonu do druku albo do przesłania dalej.</li>
+                <li><b>Odbierz bon na e-mail.</b> Dostajesz kod i link do bonu do druku albo do przesłania dalej. <a href="#jak-wyglada-bon">Zobacz, jak wygląda bon</a>.</li>
                 <li><b>Obdarowany wybiera termin.</b> Sprawdza wolne dni w <a href="rezerwacje.html">kalendarzu</a> i rezerwuje telefonicznie albo mailowo, podając kod. Wartość bonu odliczamy od ceny pobytu.</li>
             </ol>
         </div>
@@ -170,6 +204,52 @@
             <p class="sub" style="margin:12px 0 0;font-size:.82rem">Płatność przez Autopay: BLIK, przelew online, karta.</p>
         </form>
     </main>
+
+    <section class="bw" id="jak-wyglada-bon" aria-labelledby="bw-h">
+        <p class="lab">Cyfrowy i do druku</p>
+        <h2 id="bw-h">Jak wygląda bon prezentowy</h2>
+        <p class="bw-sub">Po zakupie dostajesz mail z kodem bonu i linkiem. Ten sam bon prześlesz dalej cyfrowo albo wydrukujesz na kartce A4 i wręczysz osobiście. Wybierasz, jak go podarujesz.</p>
+        <div class="bw-scena">
+            <span class="bw-pill bw-p1"><i>1</i>Do druku: elegancka karta A4</span>
+            <div class="bw-karta" role="img" aria-label="Przykładowy bon prezentowy do druku: pobyt w Willi Słońce w Brennej, 1 000 zł">
+                <img src="img/ogrod-trawnik-dom.jpg" alt="" loading="lazy" width="1600" height="1200">
+                <div class="bw-t">
+                    <p class="bw-l">Bon prezentowy</p>
+                    <h3>Pobyt w Willi Słońce<br>w Brennej</h3>
+                    <p class="bw-kw">1 000 zł</p>
+                    <p class="bw-dla">Dla: <b>Ania i Tomek</b></p>
+                    <p class="bw-ded">„Odpocznijcie w górach. Wszystkiego najlepszego!”</p>
+                    <p style="margin:0"><span class="bw-kod">WS-7K3M-Q9TD</span></p>
+                </div>
+            </div>
+            <div class="bw-tel" role="img" aria-label="Przykładowy mail z bonem prezentowym na telefonie: kod, wartość, data ważności i przycisk do otwarcia bonu">
+                <div class="bw-ekran">
+                    <div class="bw-notch"></div>
+                    <div class="bw-mn"><b>Willa Słońce</b><span>Twój bon prezentowy</span></div>
+                    <div class="bw-mt">
+                        <h4>Twój bon prezentowy</h4>
+                        <div class="bw-row">Kod <strong>WS-7K3M-Q9TD</strong></div>
+                        <div class="bw-row">Wartość <strong>1 000 zł</strong></div>
+                        <div class="bw-row">Ważność <strong>12 miesięcy</strong></div>
+                        <span class="bw-btn">Otwórz bon</span>
+                        <div class="bw-mini"><img src="img/ogrod-trawnik-dom.jpg" alt="" loading="lazy" width="1600" height="1200"><span>1 000 zł</span></div>
+                    </div>
+                </div>
+            </div>
+            <span class="bw-pill bw-p2"><i>2</i>Cyfrowo: link do przesłania dalej</span>
+        </div>
+        <div class="bw-opis">
+            <div>
+                <h3>Bon do druku</h3>
+                <p>Karta A4 ze zdjęciem domku, kwotą, kodem, a jeśli chcesz, także z imieniem obdarowanego i dedykacją. Wydrukujesz ją w domu i włożysz do koperty pod choinkę albo do kartki urodzinowej.</p>
+            </div>
+            <div>
+                <h3>Bon cyfrowy</h3>
+                <p>Kod i link do bonu w mailu. Prześlesz go mailem, SMS-em albo komunikatorem, także w ostatniej chwili. Obdarowany podaje kod przy rezerwacji, nic nie musi drukować.</p>
+            </div>
+        </div>
+        <p class="bw-uwaga">Przykładowy bon. Kod, kwota i data ważności są indywidualne dla każdego zakupu.</p>
+    </section>
 
     <section class="bon-faq">
         <h2>Najczęstsze pytania</h2>
