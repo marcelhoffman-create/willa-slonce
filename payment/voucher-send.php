@@ -72,15 +72,14 @@ function voucher_deliver(string $orderId, array $order, bool $wymus = false): bo
 function voucher_alarm(string $orderId, array $order, string $powod): void
 {
     $e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
-    $subject = '=?UTF-8?B?' . base64_encode('PILNE: bon prezentowy - ' . $powod) . '?=';
+    $subject = 'PILNE: bon prezentowy - ' . $powod;
     $html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:sans-serif;">'
           . '<p>' . $e($powod) . '</p>'
           . '<p>Bon ' . $e($order['code'] ?? '') . ' (' . (int) ($order['total'] ?? 0) . ' zł), opłacony.</p>'
           . '<p>Klient: ' . $e($order['name'] ?? '') . ', ' . $e($order['email'] ?? '') . ', ' . $e($order['phone'] ?? '') . '</p>'
           . '<p>Link do bonu do druku: ' . $e(voucher_print_url(WILLA_SITE, (string) ($order['token'] ?? ''))) . '</p>'
           . '<p>W panelu admina (Rezerwacje i zamówienia) jest przycisk „Wyślij bon”. Ref: ' . $e($order['sessionId'] ?? '') . '</p></body></html>';
-    $headers = "MIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\nFrom: Willa Slonce <noreply@willaslonce.pl>\r\n";
-    $ok = @mail(WILLA_CONTACT_EMAIL, $subject, $html, $headers);
+    $ok = willa_mail(WILLA_CONTACT_EMAIL, $subject, $html, 'Willa Slonce <noreply@willaslonce.pl>');
 
     $order['alarm'] = ['powod' => $powod, 'kiedy' => voucher_now()->format('Y-m-d H:i:s'), 'mail' => $ok ? 'wyslany' : 'blad'];
     if (!save_order_checked($orderId, $order)) error_log("Bon: alarm niezapisany | orderId=$orderId | $powod");

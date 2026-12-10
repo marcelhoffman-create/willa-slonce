@@ -25,7 +25,10 @@ function autopay_admin_paid_email(array $o): void
         $kwota = (int) ($o['kwota'] ?? 0);
     } else {
         $who   = $o['name'] ?? '';
-        $title = (($o['type'] ?? '') === 'voucher' ? 'Opłacony bon prezentowy - ' : 'Opłacone zamówienie (sklep) - ') . $who;
+        $isBon = ($o['type'] ?? '') === 'voucher';
+        $title = $isBon
+            ? 'Kupiono bon prezentowy ' . (string) ($o['code'] ?? '') . ' - ' . (int) ($o['total'] ?? 0) . ' zł - ' . $who
+            : 'Opłacone zamówienie (sklep) - ' . $who;
         $items = '';
         foreach (($o['items'] ?? []) as $it) {
             $items .= $e($it['name'] ?? '') . ' x' . ((int) ($it['qty'] ?? 1)) . '<br>';
@@ -38,7 +41,16 @@ function autopay_admin_paid_email(array $o): void
         $kwota = (int) ($o['total'] ?? 0);
     }
 
-    $subject = '=?UTF-8?B?' . base64_encode($title) . '?=';
+    if (($o['type'] ?? '') === 'voucher') {
+        // Bon: kod i szczegoly na gorze - wlasciciel musi je miec do realizacji rezerwacji.
+        $bon = '<tr><td style="padding:6px 12px;background:#f5f0e8;font-weight:bold;">Kod bonu</td><td style="padding:6px 12px;background:#f5f0e8;font-size:1.2em;font-weight:bold;letter-spacing:.06em;color:#C17817;">' . $e($o['code'] ?? '') . '</td></tr>'
+             . '<tr><td style="padding:6px 12px;font-weight:bold;">Ważny do</td><td style="padding:6px 12px;">' . $e($o['validUntil'] ?? '') . '</td></tr>'
+             . (trim((string) ($o['dla'] ?? '')) !== '' ? '<tr><td style="padding:6px 12px;background:#f5f0e8;font-weight:bold;">Dla</td><td style="padding:6px 12px;">' . $e($o['dla']) . '</td></tr>' : '')
+             . (trim((string) ($o['dedykacja'] ?? '')) !== '' ? '<tr><td style="padding:6px 12px;font-weight:bold;">Dedykacja</td><td style="padding:6px 12px;">' . $e($o['dedykacja']) . '</td></tr>' : '')
+             . '<tr><td style="padding:6px 12px;background:#f5f0e8;font-weight:bold;">Bon do druku</td><td style="padding:6px 12px;"><a href="' . $e(voucher_print_url(WILLA_SITE, (string) ($o['token'] ?? ''))) . '">otwórz bon</a></td></tr>';
+        $rows = $bon . $rows;
+    }
+
     $html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:sans-serif;color:#222;max-width:600px;margin:0 auto;padding:20px;">'
           . '<h2 style="color:#C17817;">Płatność zaksięgowana - Willa Słońce</h2>'
           . '<table style="border-collapse:collapse;width:100%;">' . $rows
@@ -47,11 +59,7 @@ function autopay_admin_paid_email(array $o): void
           . '<p style="margin-top:20px;color:#888;font-size:.85em;">Płatność: Autopay (online) | Ref: ' . $e($o['sessionId'] ?? '') . ' | ' . date('d.m.Y H:i') . '</p>'
           . '</body></html>';
 
-    $headers  = 'MIME-Version: 1.0' . "\r\n";
-    $headers .= 'Content-Type: text/html; charset=UTF-8' . "\r\n";
-    $headers .= 'From: Willa Slonce <noreply@willaslonce.pl>' . "\r\n";
-
-    @mail($adminEmail, $subject, $html, $headers);
+    willa_mail($adminEmail, $title, $html, 'Willa Slonce <noreply@willaslonce.pl>');
 }
 
 

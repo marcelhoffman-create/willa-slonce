@@ -174,6 +174,22 @@ function guest_owner_copy_body(array $o, string $guestBody): string
 }
 
 /**
+ * Jedyna droga wysylki HTML ze strony: tresc w base64 pocieta na linie po 76 znakow.
+ * Bez tego HTML szedl jedna linia (kilka tys. znakow > limit 998 z RFC 5322) i Gmail go odrzucal
+ * albo chowal - test 10.12.2026: ta sama tresc bonu bez base64 nie doszla, z base64 doszla do Odebranych.
+ * $subject: zwykly tekst (kodowanie UTF-8 robi funkcja). $extra: dodatkowe naglowki, np. Reply-To.
+ */
+function willa_mail(string $to, string $subject, string $html, string $from, string $extra = ''): bool
+{
+    $headers  = 'MIME-Version: 1.0' . "\r\n";
+    $headers .= 'Content-Type: text/html; charset=UTF-8' . "\r\n";
+    $headers .= 'Content-Transfer-Encoding: base64' . "\r\n";
+    $headers .= 'From: ' . $from . "\r\n";
+    $headers .= $extra;
+    return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', chunk_split(base64_encode($html)), $headers);
+}
+
+/**
  * Wspolna wysylka. Zwraca false gdy brak poprawnego adresu - nigdy nie przerywa requestu.
  * Kopia leci do wlasciciela, zeby bylo widac co dostal gosc i czy w ogole poszlo.
  */
@@ -181,25 +197,12 @@ function guest_send(array $o, string $subject, string $body): bool
 {
     if (!guest_email_valid((string) ($o['email'] ?? ''))) return false;
 
-    $headers  = 'MIME-Version: 1.0' . "\r\n";
-    $headers .= 'Content-Type: text/html; charset=UTF-8' . "\r\n";
-    $headers .= 'From: ' . WILLA_FROM . "\r\n";
-    $headers .= 'Reply-To: ' . WILLA_CONTACT_EMAIL . "\r\n";
-
-    $encoded = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-    $sent    = @mail(trim((string) $o['email']), $encoded, $body, $headers);
+    $sent = willa_mail(trim((string) $o['email']), $subject, $body, WILLA_FROM, 'Reply-To: ' . WILLA_CONTACT_EMAIL . "\r\n");
 
     // Kopia dla wlasciciela. Nie wplywa na wynik - liczy sie dostarczenie do goscia.
-    $copyHeaders  = 'MIME-Version: 1.0' . "\r\n";
-    $copyHeaders .= 'Content-Type: text/html; charset=UTF-8' . "\r\n";
-    $copyHeaders .= 'From: ' . WILLA_FROM . "\r\n";
-    $copyHeaders .= 'Reply-To: ' . trim((string) $o['email']) . "\r\n"; // odpowiedz idzie wprost do goscia
-    @mail(
-        WILLA_CONTACT_EMAIL,
-        '=?UTF-8?B?' . base64_encode(guest_owner_copy_subject($subject)) . '?=',
-        guest_owner_copy_body($o, $body),
-        $copyHeaders
-    );
+    // Odpowiedz na kopie idzie wprost do goscia.
+    willa_mail(WILLA_CONTACT_EMAIL, guest_owner_copy_subject($subject), guest_owner_copy_body($o, $body), WILLA_FROM,
+        'Reply-To: ' . trim((string) $o['email']) . "\r\n");
 
     return $sent;
 }

@@ -50,6 +50,12 @@ check('A: pierwszy ITN -> CONFIRMED', run_itn($id, '500.00') === 'CONFIRMED');
 $o = load_order($id);
 check('A: status paid, mail wyslany, waznosc ustawiona', $o['status'] === 'paid' && $o['mailStatus'] === 'wyslany' && $o['validUntil'] !== '');
 check('A: jeden mail do kupujacego', buyer_mails($tmp, $buyer) === 1);
+$maxLinia = 0;
+foreach (all_mails($tmp) as $f) foreach (preg_split('/\r?\n/', (string) file_get_contents($f)) as $l) $maxLinia = max($maxLinia, strlen($l));
+check('A: kazda linia maila <= 998 znakow (RFC 5322, inaczej Gmail odrzuca), max=' . $maxLinia, $maxLinia <= 998);
+$adminMail = '';
+foreach (all_mails($tmp) as $f) { $t = (string) file_get_contents($f); if (preg_match('/^To: marcelhoffman@gmail\.com/mi', $t) && str_contains(base64_decode(preg_replace('/^.*?\r?\n\r?\n/s', '', $t, 1)), 'Kod bonu')) $adminMail = $t; }
+check('A: mail do wlasciciela zawiera kod bonu', $adminMail !== '');
 $przed = count(all_mails($tmp));
 check('A: powtorzony ITN -> CONFIRMED', run_itn($id, '500.00') === 'CONFIRMED');
 check('A: powtorzony ITN nie wysyla nic', count(all_mails($tmp)) === $przed);
