@@ -1014,7 +1014,9 @@
         : '';
       var bonBtns = (isBon && o.status === 'paid' && o.voucherStatus !== 'uniewazniony')
         ? '<button onclick="voucherUse(\'' + o.id + '\')" style="background:#C17817;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;margin-right:4px;">Wykorzystaj</button>'
-          + (o.mailStatus !== 'wyslany' ? '<button onclick="voucherResend(\'' + o.id + '\')" style="background:#c62828;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;margin-right:4px;">Wyślij bon</button>' : '')
+          + (o.mailStatus !== 'wyslany'
+              ? '<button onclick="voucherResend(\'' + o.id + '\')" style="background:#c62828;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;margin-right:4px;">Wyślij bon</button>'
+              : '<button onclick="voucherResend(\'' + o.id + '\')" style="background:#fff;color:#555;border:1px solid #bbb;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;margin-right:4px;">Wyślij ponownie</button>')
           + '<button onclick="voucherCancel(\'' + o.id + '\')" style="background:#fff;color:#c62828;border:1px solid #c62828;border-radius:6px;padding:4px 10px;font-size:0.8rem;cursor:pointer;margin-right:4px;">Unieważnij</button>'
         : '';
       var tr = document.createElement('tr');
