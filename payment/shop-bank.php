@@ -65,7 +65,7 @@ save_order($orderId, $data);
 
 // Wyślij mail do właściciela
 $adminEmail = 'marcelhoffman@gmail.com';
-$subject    = '=?UTF-8?B?' . base64_encode('Nowe zamówienie sklep - ' . $name . ' - ' . $total . ' zł') . '?=';
+$subject    = 'Nowe zamówienie sklep - ' . $name . ' - ' . $total . ' zł';
 
 $deliveryLabel = ($delivery === 'kurier') ? 'Kurier' : 'Odbiór w domku';
 
@@ -84,11 +84,8 @@ $htmlBody = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style
 <p style="margin-top:20px;color:#888;font-size:.85em;">Zamówienie z dnia ' . date('d.m.Y H:i') . ' | Płatność: przelew bankowy | Status: oczekuje na wpłatę</p>
 </body></html>';
 
-$headers  = 'MIME-Version: 1.0' . "\r\n";
-$headers .= 'Content-Type: text/html; charset=UTF-8' . "\r\n";
-$headers .= 'From: Willa Slonce <noreply@willaslonce.pl>' . "\r\n";
-
-$mailSent = mail($adminEmail, $subject, $htmlBody, $headers);
+require_once __DIR__ . '/guest-mail.php';
+$mailSent = willa_mail($adminEmail, $subject, $htmlBody, 'Willa Slonce <noreply@willaslonce.pl>');
 
 // Opcjonalnie: spróbuj też n8n (jeśli skonfigurowane), ale nie blokuj
 if (defined('N8N_SHOP_WEBHOOK') && N8N_SHOP_WEBHOOK !== '') {

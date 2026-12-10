@@ -56,6 +56,9 @@ check('A: kazda linia maila <= 998 znakow (RFC 5322, inaczej Gmail odrzuca), max
 $adminMail = '';
 foreach (all_mails($tmp) as $f) { $t = (string) file_get_contents($f); if (preg_match('/^To: marcelhoffman@gmail\.com/mi', $t) && str_contains(base64_decode(preg_replace('/^.*?\r?\n\r?\n/s', '', $t, 1)), 'Kod bonu')) $adminMail = $t; }
 check('A: mail do wlasciciela zawiera kod bonu', $adminMail !== '');
+$maxSlowo = 0;
+foreach (all_mails($tmp) as $f) { preg_match_all('/=\?UTF-8\?B\?[A-Za-z0-9+\/=]*\?=/', (string) file_get_contents($f), $m); foreach ($m[0] as $w) $maxSlowo = max($maxSlowo, strlen($w)); }
+check('A: zakodowane fragmenty tematu <= 75 znakow (RFC 2047), max=' . $maxSlowo, $maxSlowo > 0 && $maxSlowo <= 75);
 $przed = count(all_mails($tmp));
 check('A: powtorzony ITN -> CONFIRMED', run_itn($id, '500.00') === 'CONFIRMED');
 check('A: powtorzony ITN nie wysyla nic', count(all_mails($tmp)) === $przed);

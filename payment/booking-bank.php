@@ -86,7 +86,7 @@ $data = [
 save_order($bookingId, $data);
 
 $adminEmail = 'marcelhoffman@gmail.com';
-$subject    = '=?UTF-8?B?' . base64_encode('Nowa rezerwacja - ' . $imie . ' ' . $nazwisko . ' - ' . $checkin) . '?=';
+$subject    = 'Nowa rezerwacja - ' . $imie . ' ' . $nazwisko . ' - ' . $checkin;
 
 $htmlBody = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:sans-serif;color:#222;max-width:600px;margin:0 auto;padding:20px;">
 <h2 style="color:#C17817;">Nowa rezerwacja - Willa Słońce Brenna</h2>
@@ -105,11 +105,8 @@ $htmlBody = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style
 <p style="margin-top:20px;color:#888;font-size:.85em;">Rezerwacja z dnia ' . date('d.m.Y H:i') . ' | Płatność: przelew bankowy | Status: oczekuje na wpłatę</p>
 </body></html>';
 
-$headers  = 'MIME-Version: 1.0' . "\r\n";
-$headers .= 'Content-Type: text/html; charset=UTF-8' . "\r\n";
-$headers .= 'From: Willa Slonce <noreply@willaslonce.pl>' . "\r\n";
-
-mail($adminEmail, $subject, $htmlBody, $headers);
+require_once __DIR__ . '/guest-mail.php';
+willa_mail($adminEmail, $subject, $htmlBody, 'Willa Slonce <noreply@willaslonce.pl>');
 
 // Mail do goscia z danymi do przelewu. Bez niego gosc ma numer konta wylacznie
 // na ekranie po rezerwacji - zamkniecie karty = brak mozliwosci zaplaty.

@@ -186,7 +186,10 @@ function willa_mail(string $to, string $subject, string $html, string $from, str
     $headers .= 'Content-Transfer-Encoding: base64' . "\r\n";
     $headers .= 'From: ' . $from . "\r\n";
     $headers .= $extra;
-    return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', chunk_split(base64_encode($html)), $headers);
+    // Temat: bez znakow sterujacych, max 150 znakow, kodowany w kawalkach <= 75 znakow (RFC 2047) z zawijaniem linii.
+    $subject = mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $subject)), 0, 150, 'UTF-8');
+    $subj = mb_encode_mimeheader($subject, 'UTF-8', 'B', "\r\n");
+    return @mail($to, $subj, chunk_split(base64_encode($html)), $headers);
 }
 
 /**
