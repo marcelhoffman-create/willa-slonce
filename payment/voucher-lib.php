@@ -8,7 +8,7 @@
  */
 
 const VOUCHER_PRESETS    = [500, 1000, 1500];
-const VOUCHER_MIN        = 1; // TYMCZASOWO na test Marcela 10.12.2026 - przywrocic 300
+const VOUCHER_MIN        = 300;
 const VOUCHER_MAX        = 5000;
 const VOUCHER_VALID_MONTHS = 12;
 const VOUCHER_MAIL_MAX_PROB = 10;   // tyle prob wysylki (kolejne ITN co ok. 3 min), potem alarm do wlasciciela
