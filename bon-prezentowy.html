@@ -152,7 +152,7 @@
             </div>
             <div class="pole" id="poleInna" hidden>
                 <label for="bInna">Twoja kwota <small>(od 300 do 5 000 zł)</small></label>
-                <input type="number" id="bInna" min="300" max="5000" step="1" inputmode="numeric" placeholder="np. 800">
+                <input type="number" id="bInna" min="1" max="5000" step="1" inputmode="numeric" placeholder="np. 800">
             </div>
             <div class="dwa">
                 <div class="pole"><label for="bDla">Dla kogo <small>(opcjonalnie)</small></label><input type="text" id="bDla" maxlength="60" placeholder="np. Ania i Tomek"></div>
@@ -251,7 +251,7 @@
   f.addEventListener('submit', function (ev) {
     ev.preventDefault(); blad.style.display = 'none';
     var k = kwota();
-    if (!Number.isInteger(k) || k < 300 || k > 5000) return pokaz('Kwota bonu: od 300 do 5 000 zł, w pełnych złotych.');
+    if (!Number.isInteger(k) || k < 1 || k > 5000) return pokaz('Kwota bonu: od 300 do 5 000 zł, w pełnych złotych.');
     var imie = document.getElementById('bImie').value.trim(), email = document.getElementById('bEmail').value.trim();
     if (!imie) return pokaz('Podaj swoje imię i nazwisko.');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return pokaz('Podaj poprawny e-mail. Na niego wyślemy bon.');
