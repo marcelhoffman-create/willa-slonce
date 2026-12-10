@@ -123,6 +123,15 @@ check('K: stan na dysku zostaje oczekuje (strona powrotu i ITN ponowia)', ($o['m
 check('K: po odblokowaniu kolejna proba wysyla bon', run_itn($id, 'deliver') === 'SENT' && buyer_mails($tmp, $buyer) === 1);
 cleanup($id); reset_mails($tmp);
 
+// L. Panel: "Wyslij ponownie" przy bonie juz wyslanym wysyla naprawde, automat nie
+$id = 'BON-TEST-L-' . bin2hex(random_bytes(3)); new_order($id, $buyer);
+run_itn($id, '500.00'); reset_mails($tmp);
+check('L: automat przy stanie wyslany nie wysyla', run_itn($id, 'deliver') === 'SENT' && buyer_mails($tmp, $buyer) === 0);
+check('L: panel przy stanie wyslany wysyla bon jeszcze raz', run_itn($id, 'resend') === 'SENT' && buyer_mails($tmp, $buyer) === 1);
+$o = load_order($id);
+check('L: po ponownej wysylce stan wyslany, 2 proby', $o['mailStatus'] === 'wyslany' && $o['mailProby'] === 2);
+cleanup($id); reset_mails($tmp);
+
 // D. Dwa rownolegle ITN (wysylka trwa 2 s) -> jeden bon
 $id = 'BON-TEST-D-' . bin2hex(random_bytes(3)); new_order($id, $buyer);
 $p1 = run_itn($id, '500.00', 0, 2, true); $p2 = run_itn($id, '500.00', 0, 2, true);

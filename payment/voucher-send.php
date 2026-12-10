@@ -21,7 +21,8 @@ const VOUCHER_AUTO_MAX_PROB = 5; // automatyczne proby (ITN + strona powrotu); p
 function voucher_deliver(string $orderId, array $order, bool $wymus = false): bool
 {
     $stan = (string) ($order['mailStatus'] ?? 'oczekuje');
-    if ($stan === 'wyslany') return true;
+    // Automat nie wysyla drugi raz. Panel (wymus) tak: mail(true) nie dowodzi, ze poczta doszla (10.12.2026).
+    if ($stan === 'wyslany' && !$wymus) return true;
     if (($order['status'] ?? '') !== 'paid' || ($order['type'] ?? '') !== 'voucher') return false;
     if (($order['voucherStatus'] ?? 'aktywny') === 'uniewazniony') return false;
     if (!$wymus) {

@@ -6,10 +6,10 @@ require_once __DIR__ . '/../voucher-lib.php';
 require_once __DIR__ . '/../guest-mail.php';
 require_once __DIR__ . '/../voucher-send.php';
 require_once __DIR__ . '/../autopay-itn.php';
-if (($argv[2] ?? '') === 'deliver') {
-    // Tryb wysylki bonu (jak strona powrotu): php itn-helper.php <orderId> deliver
+if (($argv[2] ?? '') === 'deliver' || ($argv[2] ?? '') === 'resend') {
+    // Tryb wysylki bonu: deliver = jak strona powrotu, resend = przycisk w panelu (wymuszenie)
     $l = order_lock($argv[1]); $o = load_order($argv[1]);
-    echo voucher_deliver($argv[1], $o) ? 'SENT' : 'NOTSENT';
+    echo voucher_deliver($argv[1], $o, $argv[2] === 'resend') ? 'SENT' : 'NOTSENT';
     order_unlock($l);
     exit;
 }
