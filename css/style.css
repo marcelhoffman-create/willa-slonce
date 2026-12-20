@@ -192,6 +192,20 @@ em.accent,
     }
 }
 
+/* Bon na ostatnią chwilę (do 24.12.2026, wstawiany przez main.js) */
+.topbar-z-bonem { justify-content: space-between; }
+.topbar-z-bonem .topbar-link { white-space: nowrap; }
+.topbar-bon { color: #fff; font-weight: 600; margin-right: auto; }
+.topbar-bon .topbar-bon-krotki { display: none; }
+.topbar-bon:hover { color: var(--color-accent-light); }
+@media (max-width: 760px) {
+    .topbar-z-bonem .topbar-link[href^="mailto:"] { display: none; }
+}
+@media (max-width: 560px) {
+    .topbar-bon .topbar-bon-dlugi { display: none; }
+    .topbar-bon .topbar-bon-krotki { display: inline; }
+}
+
 /* ----- NAWIGACJA ----- */
 .nav {
     position: fixed;

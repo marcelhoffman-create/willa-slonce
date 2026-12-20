@@ -698,3 +698,24 @@ document.addEventListener('DOMContentLoaded', function () {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();
 })();
+
+/* Pasek „bon na ostatnią chwilę” w górnym pasku, sam znika po 24.12.2026 */
+(function () {
+    function start() {
+        if (Date.now() >= Date.parse('2026-12-25T00:00:00+01:00')) return;
+        if (/bon-prezentowy\.html/.test(location.pathname)) return;
+        var box = document.querySelector('.topbar-container');
+        if (!box || box.querySelector('.topbar-bon')) return;
+        var a = document.createElement('a');
+        a.href = '/bon-prezentowy.html';
+        a.className = 'topbar-link topbar-bon';
+        a.innerHTML = '<span class="topbar-bon-dlugi">Prezent na ostatnią chwilę: bon na pobyt w górach, mailem w kilka minut</span><span class="topbar-bon-krotki">Bon prezentowy na maila</span> &rarr;';
+        a.addEventListener('click', function () {
+            if (window.willaZdarzenie) window.willaZdarzenie('klik_bon_pasek', { strona: location.pathname });
+        });
+        box.insertBefore(a, box.firstChild);
+        box.classList.add('topbar-z-bonem');
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+})();
